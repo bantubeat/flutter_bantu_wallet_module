@@ -18,10 +18,16 @@ class WalletHttpClientDioImplemenation extends WalletHttpClient {
     super.cacheEnabled = false,
     super.getAccessToken,
     super.refreshAccessToken,
+    Duration? connectTimeout,
+    Duration? receiveTimeout,
+    Duration? sendTimeout,
   }) : _dio = Dio(
           BaseOptions(
             baseUrl: _removeTrailingSlash(baseUrl),
             headers: {'Accept': 'application/json'},
+            connectTimeout: connectTimeout,
+            receiveTimeout: receiveTimeout,
+            sendTimeout: sendTimeout,
           ),
         ) {
     _dio.interceptors.add(

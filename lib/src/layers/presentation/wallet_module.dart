@@ -31,9 +31,14 @@ import 'package:didit_sdk/sdk_flutter.dart';
 import '../../core/config/wallet_api_keys.dart';
 import '../../core/config/wallet_legal_doc.dart';
 import '../../core/network/api_constants.dart';
+import '../../core/network/finance/finance_config.dart';
+import '../../core/network/finance/finance_session_token_provider.dart';
 import '../../core/network/my_http/my_http.dart';
 
 import '../../layers/data/data_sources/bantubeat_api_data_source.dart';
+import '../../layers/data/data_sources/finance_api_data_source.dart';
+import '../../layers/data/repositories/finance_repository_impl.dart';
+import '../../layers/domain/repositories/finance_repository.dart';
 import '../../layers/data/models/kyc_session_model.dart';
 import '../../layers/data/models/monetization_account_model.dart';
 import '../../layers/data/repositories/exchange_repository_impl.dart';
@@ -69,6 +74,13 @@ import '../domain/use_cases/balance/get_payout_methods_use_case.dart';
 import '../domain/use_cases/balance/get_payout_configs_use_case.dart';
 import '../domain/use_cases/deposit/make_deposit_direct_payment_use_case.dart';
 import '../domain/use_cases/deposit/request_deposit_payment_link_use_case.dart';
+import '../domain/use_cases/finance/create_finance_deposit_use_case.dart';
+import '../domain/use_cases/finance/estimate_finance_deposit_use_case.dart';
+import '../domain/use_cases/finance/get_finance_balances_use_case.dart';
+import '../domain/use_cases/finance/get_finance_deposit_use_case.dart';
+import '../domain/use_cases/finance/get_finance_deposits_use_case.dart';
+import '../domain/use_cases/finance/get_finance_history_use_case.dart';
+import '../domain/use_cases/finance/get_finance_revenue_summary_use_case.dart';
 
 import '../../layers/presentation/cubits/current_user_cubit.dart';
 import '../../layers/presentation/cubits/user_balance_cubit.dart';
@@ -102,10 +114,13 @@ class WalletModule extends Module {
   final Widget Function() floatingMenuBuilder;
   final VoidCallback onCloseModule;
   final Future<String?> Function() getAccessToken;
+  final Future<String?> Function()? refreshAccessToken;
   final VoidCallback? onGoToKycForm;
   final WalletRoutes _routes;
   final bool isProduction;
   final WalletApiKeys walletApiKeys;
+  final FinanceConfig? financeConfig;
+  final bool enableFinance;
 
   /// Provides the URLs of the legal documents. When null, no legal link is
   /// displayed by the module.
@@ -118,8 +133,11 @@ class WalletModule extends Module {
     required this.walletApiKeys,
     required this.onGoToKycForm,
     required WalletRoutes routes,
+    this.refreshAccessToken,
     this.isProduction = kReleaseMode,
     this.legalUrlBuilder,
+    this.financeConfig,
+    this.enableFinance = true,
   }) : _routes = routes;
 
   WalletHttpClient Function() _initWalletHttpClient({required bool withCache}) {
@@ -128,6 +146,20 @@ class WalletModule extends Module {
         baseUrl: ApiConstants.baseUrl,
         cacheEnabled: withCache,
         getAccessToken: getAccessToken,
+        refreshAccessToken: refreshAccessToken,
+      );
+    };
+  }
+
+  WalletHttpClient Function() _initFinanceAppClient(FinanceConfig config) {
+    return () {
+      return WalletHttpClientDioImplemenation(
+        baseUrl: config.sessionTokenBaseUrl,
+        getAccessToken: getAccessToken,
+        refreshAccessToken: refreshAccessToken,
+        connectTimeout: config.requestTimeout,
+        receiveTimeout: config.requestTimeout,
+        sendTimeout: config.requestTimeout,
       );
     };
   }
@@ -266,6 +298,9 @@ class WalletModule extends Module {
   @override
   void binds(i) {
     const withCacheKey = 'WalletModule@with_cache_key';
+    const financeAppClientKey = 'WalletModule@finance_app_client';
+    const financeClientKey = 'WalletModule@finance_client';
+    const authClientKey = 'WalletModule@auth_client';
     i.add<bool>(() => isProduction, key: _isProductionKey);
     // Core
     i.addSingleton<WalletHttpClient>(_initWalletHttpClient(withCache: false));
@@ -274,18 +309,72 @@ class WalletModule extends Module {
       key: withCacheKey,
     );
     i.addInstance<WalletApiKeys>(walletApiKeys);
+    i.addSingleton<WalletHttpClient>(
+      () => WalletHttpClientDioImplemenation(
+        baseUrl: ApiConstants.featlinkBaseUrl,
+        getAccessToken: getAccessToken,
+        refreshAccessToken: refreshAccessToken,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+        sendTimeout: const Duration(seconds: 15),
+      ),
+      key: authClientKey,
+    );
+
+    // Finance layer
+    final resolvedFinanceConfig = financeConfig ?? FinanceConfig.defaults();
+    i.addInstance<FinanceConfig>(resolvedFinanceConfig);
+    i.addSingleton<WalletHttpClient>(
+      _initFinanceAppClient(resolvedFinanceConfig),
+      key: financeAppClientKey,
+    );
+    i.addSingleton<FinanceSessionTokenProvider>(
+      () => FinanceSessionTokenProvider(
+        client: Modular.get<WalletHttpClient>(key: financeAppClientKey),
+        config: Modular.get<FinanceConfig>(),
+      ),
+    );
+    i.addSingleton<WalletHttpClient>(
+      () => WalletHttpClientDioImplemenation(
+        baseUrl: resolvedFinanceConfig.clientBaseUrl,
+        getAccessToken: () =>
+            Modular.get<FinanceSessionTokenProvider>().token(),
+        refreshAccessToken: () =>
+            Modular.get<FinanceSessionTokenProvider>().refresh(),
+        connectTimeout: resolvedFinanceConfig.requestTimeout,
+        receiveTimeout: resolvedFinanceConfig.requestTimeout,
+        sendTimeout: resolvedFinanceConfig.requestTimeout,
+      ),
+      key: financeClientKey,
+    );
+    i.addSingleton<FinanceApiDataSource>(
+      () => FinanceApiDataSource(
+        client: Modular.get<WalletHttpClient>(key: financeClientKey),
+        config: Modular.get<FinanceConfig>(),
+      ),
+    );
+    i.addSingleton<FinanceRepository>(
+      () => FinanceRepositoryImpl(Modular.get<FinanceApiDataSource>()),
+    );
 
     // Data layer dependencies
     i.addSingleton(
       () => BantubeatApiDataSource(
         client: Modular.get<WalletHttpClient>(),
         cachedClient: Modular.get<WalletHttpClient>(key: withCacheKey),
+        authClient: Modular.get<WalletHttpClient>(key: authClientKey),
       ),
     );
 
     // Domain layer dependencies
     // -- Domain Reposities
-    i.addSingleton<BalanceRepository>(BalanceRepositoryImpl.new);
+    i.addSingleton<BalanceRepository>(
+      () => BalanceRepositoryImpl(
+        Modular.get<BantubeatApiDataSource>(),
+        financeRepository: Modular.get<FinanceRepository>(),
+        financeEnabled: enableFinance,
+      ),
+    );
     i.addSingleton<PublicRepository>(PublicRepositoryImpl.new);
     i.addSingleton<ExchangeRepository>(ExchangeRepositoryImpl.new);
     i.addSingleton<UserRepository>(UserRepositoryImpl.new);
@@ -310,6 +399,13 @@ class WalletModule extends Module {
     i.add(MakeDepositDirectPaymentUseCase.new);
     i.add(PurchaseTokenPackUseCase.new);
     i.add(RequestDepositPaymentLinkUseCase.new);
+    i.add(GetFinanceBalancesUseCase.new);
+    i.add(GetFinanceHistoryUseCase.new);
+    i.add(GetFinanceRevenueSummaryUseCase.new);
+    i.add(GetFinanceDepositsUseCase.new);
+    i.add(EstimateFinanceDepositUseCase.new);
+    i.add(GetFinanceDepositUseCase.new);
+    i.add(CreateFinanceDepositUseCase.new);
     i.add(GetPaymentPreferencesUseCase.new);
     i.add(UpdatePaymentPreferencesUseCase.new);
     i.add(CheckPaymentPreferencesVerificationCodeUseCase.new);

@@ -37,12 +37,15 @@ import '../models/user_model.dart';
 final class BantubeatApiDataSource {
   final WalletHttpClient _client;
   final WalletHttpClient _cachedClient;
+  final WalletHttpClient _authClient;
 
   const BantubeatApiDataSource({
     required WalletHttpClient client,
     required WalletHttpClient cachedClient,
+    WalletHttpClient? authClient,
   })  : _client = client,
-        _cachedClient = cachedClient;
+        _cachedClient = cachedClient,
+        _authClient = authClient ?? client;
 
   String _mapToQueryParams(Map<String, dynamic> params) {
     return params.entries.map((e) {
@@ -51,7 +54,9 @@ final class BantubeatApiDataSource {
   }
 
   Future<UserModel> get$authUser() {
-    return _client.get('/auth/user').then((r) => UserModel.fromJson(r.data));
+    return _authClient
+        .get('/auth/user')
+        .then((r) => UserModel.fromJson(r.data));
   }
 
   /// Check if the current user's profile is complete.
@@ -462,14 +467,12 @@ final class BantubeatApiDataSource {
     required num amount,
     required String paymentPreferenceUuid,
   }) {
-    return _client
-        .post(
+    return _client.post(
       '/balance/withdrawals/simulate',
       body: {
         'amount': amount,
         'payment_preference_uuid': paymentPreferenceUuid,
       },
-    )
-        .then((r) => WithdrawalSimulationModel.fromJson(r.data));
+    ).then((r) => WithdrawalSimulationModel.fromJson(r.data));
   }
 }

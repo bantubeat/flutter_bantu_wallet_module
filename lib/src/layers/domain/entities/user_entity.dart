@@ -18,8 +18,8 @@ class MonetaryZone extends Equatable {
 
   factory MonetaryZone.fromJson(Map<String, dynamic> json) {
     return MonetaryZone(
-      id: json['id'] ?? 0,
-      name: json['name'] ?? '',
+      id: json['id'] ?? json['zone_id'] ?? 0,
+      name: json['name'] ?? json['zone_name'] ?? '',
       currencyIso: json['currency_iso'] ?? '',
       currencyName: json['currency_name'] ?? '',
       currencySymbol: json['currency_symbol'] ?? '',

@@ -1,0 +1,14 @@
+{
+  "pins" : [
+    {
+      "identity" : "sdk-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/didit-protocol/sdk-ios.git",
+      "state" : {
+        "revision" : "fadd2552fabfacc89c81ae61a5386d59cf06fce9",
+        "version" : "4.6.0"
+      }
+    }
+  ],
+  "version" : 2
+}

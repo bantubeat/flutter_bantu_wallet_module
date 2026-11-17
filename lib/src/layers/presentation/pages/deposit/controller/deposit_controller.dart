@@ -44,6 +44,7 @@ class DepositController extends ScreenController
 
   final amountCtrl = TextEditingController();
   UserEntity? currentUser;
+  bool isProcessing = false;
 
   @override
   @protected
@@ -85,9 +86,8 @@ class DepositController extends ScreenController
   }
 
   /// Devises "locales" disponibles (tout sauf EUR/USD) — zone Afrique.
-  List<CurrencyItemEntity> get localCurrencies => _allCurrencies
-      .where((c) => isLocalCurrencyCode(c.code))
-      .toList();
+  List<CurrencyItemEntity> get localCurrencies =>
+      _allCurrencies.where((c) => isLocalCurrencyCode(c.code)).toList();
 
   /// Devises "carte" disponibles (EUR/USD) — zone Autres.
   List<CurrencyItemEntity> get cardCurrencies =>
@@ -237,7 +237,13 @@ class DepositController extends ScreenController
       );
     }
 
-    return payWithBantubeat(context, EPaymentMethod.paypal, amount);
+    return payWithBantubeat(
+      context,
+      EPaymentMethod.paypal,
+      amount,
+      null,
+      currentUser,
+    );
   }
 
   void onCreditOrVisaCard() async {
@@ -249,7 +255,13 @@ class DepositController extends ScreenController
       );
     }
 
-    payWithBantubeat(context, EPaymentMethod.stripe, amount);
+    payWithBantubeat(
+      context,
+      EPaymentMethod.stripe,
+      amount,
+      null,
+      currentUser,
+    );
   }
 
   void onContinue() {
@@ -267,7 +279,13 @@ class DepositController extends ScreenController
           );
         }
 
-        payWithBantubeat(context, EPaymentMethod.flutterwave, _total, currency);
+        payWithBantubeat(
+          context,
+          EPaymentMethod.flutterwave,
+          _total,
+          currency,
+          user,
+        );
       }
     } catch (e) {
       if (e is MyHttpException) {

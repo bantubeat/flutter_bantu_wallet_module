@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 
 import '../../../../../../core/generated/locale_keys.g.dart';
 import '../../../../../../core/network/finance/finance_error.dart';
@@ -31,7 +32,6 @@ mixin PayWithBantubeat {
     String? applePayToken,
   }) async {
     final clientReference = _newClientReference();
-    final hasDirectToken = googlePayToken != null || applePayToken != null;
     FinanceDepositCreatedEntity? created;
 
     for (var attempt = 0; created == null; attempt++) {
@@ -48,7 +48,7 @@ mixin PayWithBantubeat {
               phoneNumber: user?.telephone,
               name: _customerName(user),
             ),
-            returnTo: hasDirectToken ? 'app' : 'web',
+            returnTo: 'app',
           ),
         );
       } on FinanceError catch (error) {
@@ -66,6 +66,14 @@ mixin PayWithBantubeat {
     final paymentUrl = createdDeposit.paymentUrl;
     var finished = false;
     if (paymentUrl != null && paymentUrl.isNotEmpty && context.mounted) {
+      final uri = Uri.tryParse(paymentUrl);
+      final openedInBrowser =
+          uri != null && await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      if (openedInBrowser) {
+        await _refreshBalance();
+        return;
+      }
+      if (!context.mounted) return;
       finished = await Navigator.of(context).push<bool>(
             MaterialPageRoute<bool>(
               builder: (_) => PaymentWebView(

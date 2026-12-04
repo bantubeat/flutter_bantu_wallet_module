@@ -8,6 +8,7 @@ export 'src/layers/domain/entities/finance/finance_balances_entity.dart';
 export 'src/layers/domain/entities/finance/finance_deposit_entity.dart';
 export 'src/layers/domain/entities/finance/finance_history_entity.dart';
 export 'src/layers/domain/entities/finance/finance_revenue_entity.dart';
+export 'src/layers/presentation/payment_return_handler.dart';
 export 'src/layers/presentation/wallet_module.dart';
 export 'src/layers/presentation/navigation/wallet_routes.dart';
 export 'src/layers/presentation/localization/bantu_wallet_localization.dart';

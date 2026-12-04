@@ -75,6 +75,7 @@ import '../domain/use_cases/finance/get_finance_revenue_summary_use_case.dart';
 import '../../layers/presentation/cubits/current_user_cubit.dart';
 import '../../layers/presentation/cubits/user_balance_cubit.dart';
 import '../../layers/presentation/helpers/ui_alert_helpers.dart';
+import '../../layers/presentation/payment_return_handler.dart';
 import '../../layers/presentation/widgets/account_type_modal.dart';
 import '../../layers/presentation/pages/buy_beatzcoins/buy_beatzcoins_page.dart';
 import '../../layers/presentation/pages/deposit/deposit_page.dart';
@@ -403,6 +404,14 @@ class WalletModule extends Module {
     // Presentation layer dependencies
     i.addSingleton(CurrentUserCubit.new);
     i.addSingleton(UserBalanceCubit.new);
+    i.addSingleton<PaymentReturnHandler>(
+      () => PaymentReturnHandler(
+        getDeposit: Modular.get<GetFinanceDepositUseCase>(),
+        refreshBalance: () async {
+          await Modular.get<UserBalanceCubit>().fetchUserBalance();
+        },
+      ),
+    );
     i.addSingleton(floatingMenuBuilder, key: _floatingMenuBuilderKey);
     i.addSingleton(() => onGoToKycForm, key: _onGoToKycFormKey);
     i.addSingleton(() => onCloseModule, key: _onCloseModule);

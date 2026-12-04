@@ -65,7 +65,10 @@ class _PaymentWebViewState extends State<PaymentWebView> {
 
   bool _isPaymentReturn(Uri uri) {
     final path = uri.path.toLowerCase();
-    if (path.contains('payment/return')) return true;
+    if (path.contains('payment/return') ||
+        path.contains('/payment/completed/')) {
+      return true;
+    }
 
     final deposit =
         uri.queryParameters['deposit'] ?? uri.queryParameters['deposit_uuid'];

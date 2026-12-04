@@ -74,7 +74,7 @@ extension on _Gender {
   String get apiValue => switch (this) {
         _Gender.homme => 'M',
         _Gender.femme => 'F',
-        _Gender.autre => 'O',
+        _Gender.autre => 'C',
       };
 }
 
@@ -178,7 +178,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       : null;
 
   /// Saves the connected user's personal informations via
-  /// POST /account/personal-infos.
+  /// PATCH /account/personal-infos.
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_dob == null) {

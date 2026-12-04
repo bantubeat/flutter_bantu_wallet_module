@@ -26,6 +26,66 @@ class PaymentPreferenceModel extends PaymentPreferenceEntity {
     super.updatedAt,
   });
 
+  factory PaymentPreferenceModel.fromPayoutJson(Map<String, dynamic> json) {
+    final method = json['method']?.toString() ?? '';
+    final numberMasked = json['number_masked']?.toString();
+    return PaymentPreferenceModel(
+      uuid: json['uuid']?.toString() ?? '',
+      userId: 0,
+      accountType: _accountTypeFromMethod(method),
+      isVerified: json['otp_verified'] as bool? ?? false,
+      detailName: json['holder_name']?.toString(),
+      detailPhone: method == 'bank' ? null : numberMasked,
+      detailIban: method == 'bank' ? numberMasked : null,
+      detailCountry: json['country']?.toString(),
+      detailOperator: json['operator']?.toString(),
+      detailBankName: json['bank']?.toString(),
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      updatedAt: DateTime.tryParse(json['verified_at']?.toString() ?? ''),
+    );
+  }
+
+  factory PaymentPreferenceModel.fromPayoutPreferenceJson(
+    Map<String, dynamic> raw,
+  ) {
+    final wrapped = raw['preference'] ?? raw['payout_preference'];
+    final json = wrapped is Map
+        ? Map<String, dynamic>.from(wrapped)
+        : raw;
+    final detailName = <String>[
+      if (json['first_name'] != null) json['first_name'].toString(),
+      if (json['last_name'] != null) json['last_name'].toString(),
+    ].join(' ').trim();
+    return PaymentPreferenceModel(
+      uuid: (json['id'] ?? json['uuid'] ?? '').toString(),
+      userId: json['user_id'] is int ? json['user_id'] as int : 0,
+      accountType: _accountTypeFromMethod(json['method']?.toString() ?? ''),
+      isVerified: json['pushed_to_central_at'] != null ||
+          json['status'] == 'pushed_to_central',
+      detailName: detailName.isEmpty ? null : detailName,
+      detailPhone: json['detail_phone']?.toString(),
+      detailIban: json['detail_iban']?.toString(),
+      detailBic: json['detail_bic']?.toString(),
+      detailCountry: json['detail_country']?.toString(),
+      detailOperator: json['detail_operator']?.toString(),
+      detailBankName: json['detail_bank_name']?.toString(),
+      firstName: json['first_name']?.toString(),
+      lastName: json['last_name']?.toString(),
+      birthDate: DateTime.tryParse(json['birth_date']?.toString() ?? ''),
+      street: json['street']?.toString(),
+      city: json['city']?.toString(),
+      postalCode: json['postal_code']?.toString(),
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? ''),
+    );
+  }
+
+  static EAccountType _accountTypeFromMethod(String method) => switch (method) {
+        'bank' => EAccountType.bankTransfer,
+        'paypal' => EAccountType.paypal,
+        _ => EAccountType.mobile,
+      };
+
   factory PaymentPreferenceModel.fromJson(Map<String, dynamic> json) {
     return PaymentPreferenceModel(
       uuid: json['uuid'],

@@ -1,5 +1,5 @@
 /// Payload for saving the current user's personal informations
-/// (POST /account/personal-infos).
+/// (PATCH /account/personal-infos).
 class PersonalInfosInput {
   final String prenom;
   final String nom;
@@ -31,7 +31,6 @@ class PersonalInfosInput {
       'gender': gender,
       'country_iso2': countryIso2,
       'city_name': cityName,
-      'city': cityName,
       'postal_code': postalCode,
       'neighborhood': neighborhood,
       'street': street,

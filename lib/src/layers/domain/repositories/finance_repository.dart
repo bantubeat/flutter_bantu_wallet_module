@@ -28,7 +28,6 @@ abstract class FinanceRepository {
 
   Future<FinanceDepositCreatedEntity> createDeposit(
     FinanceDepositRequest request, {
-    required String idempotencyKey,
     String? returnTo,
   });
 }

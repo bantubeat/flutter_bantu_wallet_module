@@ -265,6 +265,7 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
       );
     }
     return PaymentAccountFormDataType.bankPayment(
+      paymentCountry: _country!,
       bankName: _bankNameController.text.trim(),
       bankAccountNumber: _ibanController.text.trim(),
       bankSwiftCode: _swiftController.text.trim(),
@@ -310,7 +311,7 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
                       .call((uuid: preferenceUuid, code: code)),
               onResend: () =>
                   Modular.get<ResendPaymentPreferencesVerificationCodeUseCase>()
-                      .call(NoParms()),
+                      .call((uuid: preferenceUuid)),
             ),
           ),
         );
@@ -347,7 +348,7 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
               LocaleKeys.wallet_module_payment_account_modal_description.tr(),
           handleSubmit: (context, code) async {
             final isValid = await Modular.get<
-                    CheckPaymentPreferencesVerificationCodeUseCase>()
+                    CheckPaymentPreferencesEmailVerificationCodeUseCase>()
                 .call((uuid: preferenceUuid, code: code));
             if (!isValid || !context.mounted) return;
             Navigator.pop(context);
@@ -359,8 +360,8 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
           },
           handleResend: (context) {
             return Modular.get<
-                    ResendPaymentPreferencesVerificationCodeUseCase>()
-                .call(NoParms());
+                    ResendPaymentPreferencesEmailVerificationCodeUseCase>()
+                .call((uuid: preferenceUuid));
           },
         ).show(context);
       }

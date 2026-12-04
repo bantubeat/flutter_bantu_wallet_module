@@ -7,12 +7,15 @@ import 'package:flutter_bantu_wallet_module/src/layers/data/models/finance/finan
 
 class FinanceApiDataSource {
   final WalletHttpClient _client;
+  final WalletHttpClient _appClient;
   final FinanceConfig _config;
 
   const FinanceApiDataSource({
     required WalletHttpClient client,
+    required WalletHttpClient appClient,
     required FinanceConfig config,
   })  : _client = client,
+        _appClient = appClient,
         _config = config;
 
   Future<FinanceBalancesEntity> getBalances() {
@@ -106,13 +109,11 @@ class FinanceApiDataSource {
 
   Future<FinanceDepositCreatedEntity> createDeposit(
     FinanceDepositRequest request, {
-    required String idempotencyKey,
     String? returnTo,
   }) {
     return _run(() async {
-      final response = await _client.post<FinanceDepositCreatedModel>(
-        '/deposits',
-        headers: {'Idempotency-Key': idempotencyKey},
+      final response = await _appClient.post<FinanceDepositCreatedModel>(
+        '/finance/deposits',
         body: {
           ...request.toJson(),
           if (returnTo != null) 'return_to': returnTo,

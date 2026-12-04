@@ -24,11 +24,14 @@ mixin PayWithBantubeat {
   Future<void> payWithBantubeat(
     BuildContext context,
     EPaymentMethod paymentMethod,
-    double amount, [
+    double amount, {
     String? currency,
     UserEntity? user,
-  ]) async {
-    final key = _newIdempotencyKey();
+    String? googlePayToken,
+    String? applePayToken,
+  }) async {
+    final clientReference = _newClientReference();
+    final hasDirectToken = googlePayToken != null || applePayToken != null;
     FinanceDepositCreatedEntity? created;
 
     for (var attempt = 0; created == null; attempt++) {
@@ -38,12 +41,14 @@ mixin PayWithBantubeat {
             request: FinanceDepositRequest(
               method: _financeMethod(paymentMethod),
               amount: _formatAmount(amount),
+              clientReference: clientReference,
+              googlePayToken: googlePayToken,
+              applePayToken: applePayToken,
               email: user?.email,
               phoneNumber: user?.telephone,
               name: _customerName(user),
             ),
-            idempotencyKey: key,
-            returnTo: 'web',
+            returnTo: hasDirectToken ? 'app' : 'web',
           ),
         );
       } on FinanceError catch (error) {
@@ -57,26 +62,24 @@ mixin PayWithBantubeat {
       }
     }
 
-    final paymentUrl = created.paymentUrl;
-    if (paymentUrl == null || paymentUrl.isEmpty) {
-      UiAlertHelpers.showErrorToast('Payment link unavailable');
-      return;
+    final createdDeposit = created;
+    final paymentUrl = createdDeposit.paymentUrl;
+    var finished = false;
+    if (paymentUrl != null && paymentUrl.isNotEmpty && context.mounted) {
+      finished = await Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(
+              builder: (_) => PaymentWebView(
+                paymentUrl: paymentUrl,
+                depositUuid: createdDeposit.deposit.uuid,
+              ),
+            ),
+          ) ??
+          false;
     }
-
-    if (!context.mounted) return;
-
-    final finished = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => PaymentWebView(
-          paymentUrl: paymentUrl,
-          depositUuid: created!.deposit.uuid,
-        ),
-      ),
-    );
 
     await _refreshBalance();
 
-    final uuid = created.deposit.uuid;
+    final uuid = createdDeposit.deposit.uuid;
     if (uuid == null || uuid.isEmpty) return;
 
     final deposit = await _waitForFinalDeposit(
@@ -157,6 +160,10 @@ mixin PayWithBantubeat {
         return 'card';
       case EPaymentMethod.paypal:
         return 'paypal';
+      case EPaymentMethod.googlePay:
+        return 'google_pay';
+      case EPaymentMethod.applePay:
+        return 'apple_pay';
     }
   }
 
@@ -181,10 +188,20 @@ mixin PayWithBantubeat {
     return parts.isEmpty ? null : parts.join(' ');
   }
 
-  String _newIdempotencyKey() {
+  String _newClientReference() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex =
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 
-    return bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    return [
+      hex.substring(0, 8),
+      hex.substring(8, 12),
+      hex.substring(12, 16),
+      hex.substring(16, 20),
+      hex.substring(20, 32),
+    ].join('-');
   }
 }

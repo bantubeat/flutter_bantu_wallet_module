@@ -213,8 +213,13 @@ class DepositController extends ScreenController
         LocaleKeys.wallet_module_deposit_page_amount_and_currency_required.tr(),
       );
     }
+    payWithGoogle(
+      amount: amount,
+      countryIso2: countryIso2,
+      currency: currency,
+      user: currentUser,
+    );
 
-    payWithGoogle(amount: amount, countryIso2: countryIso2, currency: currency);
   }
 
   void onApplePay() async {
@@ -226,6 +231,14 @@ class DepositController extends ScreenController
         LocaleKeys.wallet_module_deposit_page_amount_and_currency_required.tr(),
       );
     }
+
+    return payWithBantubeat(
+      context,
+      EPaymentMethod.applePay,
+      amount,
+      currency: currency,
+      user: currentUser,
+    );
   }
 
   void onPayPal() async {
@@ -241,8 +254,7 @@ class DepositController extends ScreenController
       context,
       EPaymentMethod.paypal,
       amount,
-      null,
-      currentUser,
+      user: currentUser,
     );
   }
 
@@ -259,8 +271,7 @@ class DepositController extends ScreenController
       context,
       EPaymentMethod.stripe,
       amount,
-      null,
-      currentUser,
+      user: currentUser,
     );
   }
 
@@ -283,8 +294,8 @@ class DepositController extends ScreenController
           context,
           EPaymentMethod.flutterwave,
           _total,
-          currency,
-          user,
+          currency: currency,
+          user: user,
         );
       }
     } catch (e) {

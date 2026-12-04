@@ -10,18 +10,8 @@ class _WithdrawalRequestFormController extends ScreenController {
 
   @override
   void onInit() {
-    _generateSlip(refreshUI: true);
-  }
-
-  @protected
-  Future<String> _generateSlip({bool refreshUI = false}) {
-    return Modular.get<GenerateWithdrawalPaymentSlipUseCase>()
-        .call(NoParms())
-        .then((generatedSlip) {
-      slip = generatedSlip;
-      if (refreshUI) this.refreshUI();
-      return generatedSlip;
-    });
+    slip = 'WD-${DateTime.now().microsecondsSinceEpoch}';
+    refreshUI();
   }
 
   @protected
@@ -105,7 +95,7 @@ class _WithdrawalRequestFormController extends ScreenController {
 
     final param = CreateWithdrawalRequest(
       otpCode: '',
-      paymentSlip: slip ?? await _generateSlip(),
+      paymentSlip: slip ?? '',
       amount: amount,
       paymentPreference: paymentPrefs,
       financialAccountId: financialAccountId,

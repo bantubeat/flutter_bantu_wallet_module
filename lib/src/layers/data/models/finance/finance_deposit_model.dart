@@ -118,6 +118,7 @@ class FinanceDepositCreatedModel extends FinanceDepositCreatedEntity {
     super.checkoutUrl,
     super.paymentLink,
     super.approvalUrl,
+    super.clientSecret,
     super.feeEstimate,
     super.estimatedCredit,
   });
@@ -136,6 +137,9 @@ class FinanceDepositCreatedModel extends FinanceDepositCreatedEntity {
       ),
       approvalUrl: FinanceJson.nullableString(
         json['approval_url'] ?? depositJson['approval_url'],
+      ),
+      clientSecret: FinanceJson.nullableString(
+        json['client_secret'] ?? depositJson['client_secret'],
       ),
       feeEstimate: FinanceJson.nullableAmount(json['fee_estimate']),
       estimatedCredit: FinanceJson.nullableAmount(json['estimated_credit']),

@@ -55,12 +55,10 @@ class FinanceRepositoryImpl implements FinanceRepository {
   @override
   Future<FinanceDepositCreatedEntity> createDeposit(
     FinanceDepositRequest request, {
-    required String idempotencyKey,
     String? returnTo,
   }) {
     return _dataSource.createDeposit(
       request,
-      idempotencyKey: idempotencyKey,
       returnTo: returnTo,
     );
   }

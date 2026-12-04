@@ -83,7 +83,12 @@ class _GooglePayLiveButtonState extends State<GooglePayLiveButton> {
     final amount = num.tryParse(ctrl.amountCtrl.text)?.toDouble() ?? 0;
     final currency = ctrl.selectedCurrencyCode?.toUpperCase();
     if (currency == null || amount <= 0) return;
-    ctrl.onGooglePayResult(result, amount: amount, currency: currency);
+    ctrl.onGooglePayResult(
+      result,
+      amount: amount,
+      currency: currency,
+      user: ctrl.currentUser,
+    );
   }
 
   void _onError(Object error) {

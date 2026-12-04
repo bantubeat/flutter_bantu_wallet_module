@@ -121,6 +121,7 @@ class FinanceDepositCreatedEntity extends Equatable {
   final String? checkoutUrl;
   final String? paymentLink;
   final String? approvalUrl;
+  final String? clientSecret;
   final String? feeEstimate;
   final String? estimatedCredit;
 
@@ -129,6 +130,7 @@ class FinanceDepositCreatedEntity extends Equatable {
     this.checkoutUrl,
     this.paymentLink,
     this.approvalUrl,
+    this.clientSecret,
     this.feeEstimate,
     this.estimatedCredit,
   });
@@ -141,6 +143,7 @@ class FinanceDepositCreatedEntity extends Equatable {
         checkoutUrl,
         paymentLink,
         approvalUrl,
+        clientSecret,
         feeEstimate,
         estimatedCredit,
       ];
@@ -149,6 +152,9 @@ class FinanceDepositCreatedEntity extends Equatable {
 class FinanceDepositRequest {
   final String method;
   final String amount;
+  final String clientReference;
+  final String? googlePayToken;
+  final String? applePayToken;
   final String? email;
   final String? phoneNumber;
   final String? name;
@@ -156,6 +162,9 @@ class FinanceDepositRequest {
   const FinanceDepositRequest({
     required this.method,
     required this.amount,
+    required this.clientReference,
+    this.googlePayToken,
+    this.applePayToken,
     this.email,
     this.phoneNumber,
     this.name,
@@ -165,6 +174,9 @@ class FinanceDepositRequest {
     return {
       'method': method,
       'amount': amount,
+      'client_reference': clientReference,
+      if (googlePayToken != null) 'google_pay_token': googlePayToken,
+      if (applePayToken != null) 'apple_pay_token': applePayToken,
       if (email != null) 'email': email,
       if (phoneNumber != null) 'phone_number': phoneNumber,
       if (name != null) 'name': name,

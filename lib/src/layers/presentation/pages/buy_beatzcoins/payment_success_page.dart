@@ -321,7 +321,8 @@ class _PaymentSuccessPageState extends State<PaymentSuccessPage> {
                           ),
                     label: Text(
                       _isGeneratingPdf
-                          ? LocaleKeys.wallet_module_payment_success_page_generating_receipt
+                          ? LocaleKeys
+                              .wallet_module_payment_success_page_generating_receipt
                               .tr()
                           : LocaleKeys
                               .wallet_module_payment_success_page_download_receipt
@@ -417,18 +418,25 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: boldLabel ? 15 : 13,
-            fontWeight: boldLabel ? FontWeight.w800 : FontWeight.w500,
-            color: boldLabel ? Colors.black : Colors.black54,
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: boldLabel ? 15 : 13,
+              fontWeight: boldLabel ? FontWeight.w800 : FontWeight.w500,
+              color: boldLabel ? Colors.black : Colors.black54,
+            ),
           ),
         ),
-        valueWidget,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: valueWidget,
+          ),
+        ),
       ],
     );
   }
@@ -454,12 +462,16 @@ class _CopyableChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              text,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.black87,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black87,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(width: 6),

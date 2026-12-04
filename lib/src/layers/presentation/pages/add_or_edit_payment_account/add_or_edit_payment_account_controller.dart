@@ -254,7 +254,16 @@ class _AddOrEditPaymentAccountController extends ScreenController {
     );
   }
 
-  PaymentAccountFormDataType? _validateBankAccountInfos() {
+  Future<CountryCode?> _getConnectedUserCountry() async {
+    try {
+      final user = await Modular.get<GetCurrentUserUseCase>().call(NoParms());
+      return CountryCode.tryFromCountryCode(user.pays.toUpperCase());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<PaymentAccountFormDataType?> _validateBankAccountInfos() async {
     if (_requiredFieldsAreNotAllOk({
       LocaleKeys.wallet_module_payment_account_bank_name.tr(): bankNameCtrl,
       LocaleKeys.wallet_module_payment_account_account_number.tr():
@@ -274,7 +283,20 @@ class _AddOrEditPaymentAccountController extends ScreenController {
       return null;
     }
 
+    final country = await _getConnectedUserCountry();
+    if (!context.mounted) return null;
+    if (country == null) {
+      UiAlertHelpers.showErrorSnackBar(
+        context,
+        LocaleKeys.wallet_module_common_field_required.tr(
+          namedArgs: {'field': LocaleKeys.wallet_module_common_country.tr()},
+        ),
+      );
+      return null;
+    }
+
     return PaymentAccountFormDataType.bankPayment(
+      paymentCountry: country,
       bankName: bankNameCtrl.text,
       bankAccountNumber: bankAccountNumberCtrl.text,
       bankSwiftCode: bankSwiftCodeCtrl.text,
@@ -295,7 +317,7 @@ class _AddOrEditPaymentAccountController extends ScreenController {
     // Validate based on the selected account type
     final paymentAccountFormData = selectedAccountType == EAccountType.mobile
         ? _validateMobileAccountInfos()
-        : _validateBankAccountInfos();
+        : await _validateBankAccountInfos();
 
     final paymentPrefInput = paymentAccountFormData?.toPaymentPreferenceInput();
 
@@ -316,16 +338,17 @@ class _AddOrEditPaymentAccountController extends ScreenController {
       description:
           LocaleKeys.wallet_module_payment_account_modal_description.tr(),
       handleSubmit: (context, code) async {
-        final isValid = await Modular
-            .get<CheckPaymentPreferencesVerificationCodeUseCase>()
+        final isValid = await Modular.get<
+                CheckPaymentPreferencesEmailVerificationCodeUseCase>()
             .call((uuid: preferenceUuid, code: code));
         if (!isValid || !context.mounted) return;
         Navigator.pop(context);
         Modular.get<WalletRoutes>().home.navigate();
       },
       handleResend: (context) {
-        return Modular.get<ResendPaymentPreferencesVerificationCodeUseCase>()
-            .call(NoParms());
+        return Modular.get<
+                ResendPaymentPreferencesEmailVerificationCodeUseCase>()
+            .call((uuid: preferenceUuid));
       },
     ).show(context);
 

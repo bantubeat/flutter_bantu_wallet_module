@@ -4,12 +4,16 @@ import 'package:flutter_bantu_wallet_module/src/core/use_cases/use_case.dart';
 import '../../repositories/balance_repository.dart';
 
 class ConvertDiamondsParams extends Equatable {
-  final double diamondAmount;
+  final String expectedValue;
+  final String clientReference;
 
-  const ConvertDiamondsParams(this.diamondAmount);
+  const ConvertDiamondsParams({
+    required this.expectedValue,
+    required this.clientReference,
+  });
 
   @override
-  List<Object?> get props => [diamondAmount];
+  List<Object?> get props => [expectedValue, clientReference];
 }
 
 class ConvertDiamondsUseCase implements UseCase<void, ConvertDiamondsParams> {
@@ -19,6 +23,9 @@ class ConvertDiamondsUseCase implements UseCase<void, ConvertDiamondsParams> {
 
   @override
   Future<void> call(ConvertDiamondsParams params) {
-    return _repository.convertDiamonds(params.diamondAmount);
+    return _repository.convertDiamonds(
+      expectedValue: params.expectedValue,
+      clientReference: params.clientReference,
+    );
   }
 }

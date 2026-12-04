@@ -1,18 +1,25 @@
-import 'dart:convert' show jsonDecode;
-
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
-import 'package:flutter_modular/flutter_modular.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:pay/pay.dart';
 
 import '../../../../../../core/config/payment_configurations.dart';
-import '../../../../../domain/use_cases/deposit/make_deposit_direct_payment_use_case.dart';
 import '../../../../../domain/entities/enums/e_payment_method.dart';
-import '../../../../../domain/entities/financial_transaction_entity.dart';
+import '../../../../../domain/entities/user_entity.dart';
 import '../../../../../presentation/helpers/ui_alert_helpers.dart';
-import '../../../../../presentation/navigation/wallet_routes.dart';
 
 mixin PayWithGoogle {
+  BuildContext get context;
+
+  Future<void> payWithBantubeat(
+    BuildContext context,
+    EPaymentMethod paymentMethod,
+    double amount, {
+    String? currency,
+    UserEntity? user,
+    String? googlePayToken,
+    String? applePayToken,
+  });
+
   PaymentConfiguration getGooglePaymentConfiguration({
     required String countryIso2,
     required String currency,
@@ -28,6 +35,7 @@ mixin PayWithGoogle {
     required double amount,
     required String countryIso2,
     required String currency,
+    UserEntity? user,
   }) async {
     final payClient = Pay({
       PayProvider.google_pay: getGooglePaymentConfiguration(
@@ -54,52 +62,44 @@ mixin PayWithGoogle {
       return;
     }
 
-    debugPrint('result => $result');
-    onGooglePayResult(result, amount: amount, currency: currency);
+    await onGooglePayResult(
+      result,
+      amount: amount,
+      currency: currency,
+      user: user,
+    );
   }
 
   Future<void> onGooglePayResult(
     Map<String, dynamic>? result, {
     required double amount,
     required String currency,
+    UserEntity? user,
   }) async {
     if (result == null) return;
 
-    Map<String, dynamic>? paymentMethodData = result['paymentMethodData'];
-    debugPrint('paymentMethodData => $paymentMethodData');
-    if (paymentMethodData == null) return;
+    final paymentMethodData = result['paymentMethodData'];
+    if (paymentMethodData is! Map) return;
 
-    Map<String, dynamic>? tokenizationData =
-        paymentMethodData['tokenizationData'];
-    debugPrint('tokenizationData => $tokenizationData');
-    if (tokenizationData == null) return;
+    final tokenizationData = paymentMethodData['tokenizationData'];
+    if (tokenizationData is! Map) return;
 
-    final token = tokenizationData['token'];
-    debugPrint('token => $token');
-    if (token == null) return;
+    final rawToken = tokenizationData['token'];
+    if (rawToken == null) return;
 
-    late String stripeToken;
-
-    try {
-      final tokenMap = jsonDecode(token.toString());
-      stripeToken = tokenMap['id'];
-    } catch (_) {
-      stripeToken = token;
+    final googlePayToken = rawToken.toString();
+    if (googlePayToken.isEmpty || googlePayToken.length > 512) {
+      UiAlertHelpers.showErrorToast('Invalid Google Pay token');
+      return;
     }
 
-    debugPrint('stripeToken => $stripeToken');
-
-    final tx = await Modular.get<MakeDepositDirectPaymentUseCase>().call(
-      (
-        paymentMethod: EPaymentMethod.stripe,
-        stripeToken: stripeToken,
-        currency: currency,
-        amount: amount,
-      ),
+    await payWithBantubeat(
+      context,
+      EPaymentMethod.googlePay,
+      amount,
+      currency: currency,
+      user: user,
+      googlePayToken: googlePayToken,
     );
-
-    if (tx.status == EFinancialTxStatus.success) {
-      Modular.get<WalletRoutes>().transactions.navigate();
-    }
   }
 }

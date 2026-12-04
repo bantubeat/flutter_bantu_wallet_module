@@ -6,6 +6,8 @@ class CreateWithdrawalRequest {
   final String paymentSlip;
   final String financialAccountId;
   final String? paymentReference;
+  final num? expectedNet;
+  final String? clientReference;
   final PaymentPreferenceEntity paymentPreference;
 
   const CreateWithdrawalRequest({
@@ -15,6 +17,8 @@ class CreateWithdrawalRequest {
     required this.paymentPreference,
     required this.financialAccountId,
     this.paymentReference,
+    this.expectedNet,
+    this.clientReference,
   });
 
   CreateWithdrawalRequest copyWith({
@@ -23,6 +27,8 @@ class CreateWithdrawalRequest {
     String? paymentSlip,
     String? financialAccountId,
     String? paymentReference,
+    num? expectedNet,
+    String? clientReference,
     PaymentPreferenceEntity? paymentPreference,
   }) {
     return CreateWithdrawalRequest(
@@ -32,6 +38,8 @@ class CreateWithdrawalRequest {
       paymentPreference: paymentPreference ?? this.paymentPreference,
       financialAccountId: financialAccountId ?? this.financialAccountId,
       paymentReference: paymentReference ?? this.paymentReference,
+      expectedNet: expectedNet ?? this.expectedNet,
+      clientReference: clientReference ?? this.clientReference,
     );
   }
 

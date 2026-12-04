@@ -15,7 +15,6 @@ class CreateFinanceDepositUseCase
   Future<FinanceDepositCreatedEntity> call(params) {
     return _repository.createDeposit(
       params.request,
-      idempotencyKey: params.idempotencyKey,
       returnTo: params.returnTo,
     );
   }
@@ -23,15 +22,13 @@ class CreateFinanceDepositUseCase
 
 class CreateFinanceDepositParams extends Equatable {
   final FinanceDepositRequest request;
-  final String idempotencyKey;
   final String? returnTo;
 
   const CreateFinanceDepositParams({
     required this.request,
-    required this.idempotencyKey,
     this.returnTo,
   });
 
   @override
-  List<Object?> get props => [request, idempotencyKey, returnTo];
+  List<Object?> get props => [request, returnTo];
 }

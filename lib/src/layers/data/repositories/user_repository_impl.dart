@@ -5,7 +5,6 @@ import '../../domain/entities/profile_completion_entity.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/user_repository.dart';
 import '../../domain/value_objects/requests/personal_infos_input.dart';
-import '../../domain/value_objects/requests/update_user_profile_input.dart';
 import '../data_sources/bantubeat_api_data_source.dart';
 import '../models/monetization_account_model.dart';
 
@@ -18,16 +17,12 @@ class UserRepositoryImpl extends UserRepository {
   Future<UserEntity> getCurrentUser() => _apiDataSource.get$authUser();
 
   @override
-  Future<void> updateUserProfile(UpdateUserProfileInput input) =>
-      _apiDataSource.put$accountUser(input);
-
-  @override
   Future<void> savePersonalInfos(PersonalInfosInput input) =>
-      _apiDataSource.post$accountPersonalInfos(input);
+      _apiDataSource.patch$accountPersonalInfos(input);
 
   @override
   Future<ProfileCompletionEntity> getProfileCompletion() =>
-      _apiDataSource.get$accountUserProfileCompletion();
+      _apiDataSource.get$accountProfileCompletion();
 
   @override
   Future<EKycStatus> getKycStatus() => _apiDataSource.get$accountKyc();
@@ -37,11 +32,8 @@ class UserRepositoryImpl extends UserRepository {
       _apiDataSource.post$accountKycSession(isCompany: isCompany);
 
   @override
-  Future<void> deleteKyc() => _apiDataSource.delete$accountKyc();
-
-  @override
   Future<void> generateMailOtp() {
-    return _apiDataSource.post$accountUserGenerateMailOtp();
+    return _apiDataSource.post$financeWithdrawalsSendOtp();
   }
 
   @override
@@ -63,7 +55,7 @@ class UserRepositoryImpl extends UserRepository {
     required String fiscalIdNumber,
     required String documentUrl,
   }) {
-    return _apiDataSource.post$monetizationAccount(
+    return _apiDataSource.post$financeTaxIdentities(
       accountType: accountType,
       fiscalIdNumber: fiscalIdNumber,
       documentUrl: documentUrl,
@@ -71,7 +63,8 @@ class UserRepositoryImpl extends UserRepository {
   }
 
   @override
-  Future<List<MonetizationAccountModel>> getMonetizationAccounts() {
-    return _apiDataSource.get$monetizationAccounts();
+  Future<List<MonetizationAccountModel>> getMonetizationAccounts() async {
+    final accounts = await _apiDataSource.get$financeTaxIdentities();
+    return accounts.map(MonetizationAccountModel.fromTaxIdentityJson).toList();
   }
 }

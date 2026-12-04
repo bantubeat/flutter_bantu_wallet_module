@@ -17,8 +17,6 @@ class _BeatzacoinAccountBoxState extends State<_BeatzacoinAccountBox> {
   final fiatTextCtrl = TextEditingController();
   BzcCurrencyConverter? _bzcCurrencyConverter;
 
-  bool isExchanging = false;
-
   String get fiatCurrencySymbol => widget.isAfrican ? 'F CFA' : '€';
 
   bool get converterInitialized => _bzcCurrencyConverter != null;
@@ -63,58 +61,6 @@ class _BeatzacoinAccountBoxState extends State<_BeatzacoinAccountBox> {
     bzcTextCtrl.dispose();
     fiatTextCtrl.dispose();
     super.dispose();
-  }
-
-  bool _canExchange() {
-    final bzcQuantity = num.tryParse(bzcTextCtrl.text)?.toDouble();
-    final yourCurrentBZC = userBalanceCubit.state.data?.bzc;
-    return (bzcQuantity != null &&
-        yourCurrentBZC != null &&
-        bzcQuantity >= minimumBzc &&
-        bzcQuantity < yourCurrentBZC);
-  }
-
-  void _onExchange() async {
-    final bzcQuantity = num.tryParse(bzcTextCtrl.text)?.toDouble();
-    if (bzcQuantity == null || bzcQuantity < minimumBzc) {
-      UiAlertHelpers.showErrorToast(
-        LocaleKeys.wallet_module_wallets_page_beatzcoin_account_minimum_bzc.tr(
-          namedArgs: {'min_quantity': minimumBzc.toString()},
-        ),
-      );
-      return;
-    }
-
-    try {
-      setState(() => isExchanging = true);
-      await Modular.get<ExchangeBzcToFiatUseCase>().call(
-        (quantity: bzcQuantity),
-      );
-
-      if (!mounted) return;
-      UiAlertHelpers.showSuccessSnackBar(
-        context,
-        LocaleKeys
-            .wallet_module_wallets_page_beatzcoin_account_exchange_successful
-            .tr(),
-      );
-      bzcTextCtrl.clear();
-      fiatTextCtrl.clear();
-      userBalanceCubit.fetchUserBalance();
-    } catch (e) {
-      if (!mounted) return;
-      UiAlertHelpers.showErrorSnackBar(
-        context,
-        LocaleKeys.wallet_module_common_an_error_occur.tr(
-          namedArgs: {
-            'message':
-                ((e is MyHttpException) ? e.message : null) ?? e.toString(),
-          },
-        ),
-      );
-    } finally {
-      setState(() => isExchanging = false);
-    }
   }
 
   @override
@@ -290,43 +236,6 @@ class _BeatzacoinAccountBoxState extends State<_BeatzacoinAccountBox> {
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Visibility(
-            visible: converterInitialized,
-            child: Visibility(
-              visible: !isExchanging,
-              replacement:
-                  const Center(child: CircularProgressIndicator.adaptive()),
-              child: Visibility(
-                visible: _canExchange(),
-                child: InkWell(
-                  onTap: _onExchange,
-                  child: Container(
-                    width: double.maxFinite,
-                    margin: const EdgeInsets.symmetric(horizontal: 15),
-                    padding: const EdgeInsets.symmetric(vertical: 7.5),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      converterInitialized
-                          ? LocaleKeys
-                              .wallet_module_wallets_page_beatzcoin_account_exchange
-                              .tr()
-                          : LocaleKeys.wallet_module_common_initializing.tr(),
-                      style: TextStyle(
-                        fontSize: 14.0,
-                        color: colorScheme.onPrimary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
         ],

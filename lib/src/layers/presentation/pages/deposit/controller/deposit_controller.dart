@@ -44,6 +44,7 @@ class DepositController extends ScreenController
 
   final amountCtrl = TextEditingController();
   UserEntity? currentUser;
+  bool isProcessing = false;
 
   @override
   @protected
@@ -85,9 +86,8 @@ class DepositController extends ScreenController
   }
 
   /// Devises "locales" disponibles (tout sauf EUR/USD) — zone Afrique.
-  List<CurrencyItemEntity> get localCurrencies => _allCurrencies
-      .where((c) => isLocalCurrencyCode(c.code))
-      .toList();
+  List<CurrencyItemEntity> get localCurrencies =>
+      _allCurrencies.where((c) => isLocalCurrencyCode(c.code)).toList();
 
   /// Devises "carte" disponibles (EUR/USD) — zone Autres.
   List<CurrencyItemEntity> get cardCurrencies =>
@@ -213,8 +213,13 @@ class DepositController extends ScreenController
         LocaleKeys.wallet_module_deposit_page_amount_and_currency_required.tr(),
       );
     }
+    payWithGoogle(
+      amount: amount,
+      countryIso2: countryIso2,
+      currency: currency,
+      user: currentUser,
+    );
 
-    payWithGoogle(amount: amount, countryIso2: countryIso2, currency: currency);
   }
 
   void onApplePay() async {
@@ -226,6 +231,14 @@ class DepositController extends ScreenController
         LocaleKeys.wallet_module_deposit_page_amount_and_currency_required.tr(),
       );
     }
+
+    return payWithBantubeat(
+      context,
+      EPaymentMethod.applePay,
+      amount,
+      currency: currency,
+      user: currentUser,
+    );
   }
 
   void onPayPal() async {
@@ -237,7 +250,12 @@ class DepositController extends ScreenController
       );
     }
 
-    return payWithBantubeat(context, EPaymentMethod.paypal, amount);
+    return payWithBantubeat(
+      context,
+      EPaymentMethod.paypal,
+      amount,
+      user: currentUser,
+    );
   }
 
   void onCreditOrVisaCard() async {
@@ -249,7 +267,12 @@ class DepositController extends ScreenController
       );
     }
 
-    payWithBantubeat(context, EPaymentMethod.stripe, amount);
+    payWithBantubeat(
+      context,
+      EPaymentMethod.stripe,
+      amount,
+      user: currentUser,
+    );
   }
 
   void onContinue() {
@@ -267,7 +290,13 @@ class DepositController extends ScreenController
           );
         }
 
-        payWithBantubeat(context, EPaymentMethod.flutterwave, _total, currency);
+        payWithBantubeat(
+          context,
+          EPaymentMethod.flutterwave,
+          _total,
+          currency: currency,
+          user: user,
+        );
       }
     } catch (e) {
       if (e is MyHttpException) {

@@ -4,10 +4,9 @@ import 'package:flutter_bantu_wallet_module/src/core/generated/locale_keys.g.dar
 import 'package:flutter_bantu_wallet_module/src/core/network/my_http/my_http.dart';
 import 'package:flutter_bantu_wallet_module/src/core/use_cases/use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/enums/e_account_type.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/payout_configs_entity.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/payment_preference_entity.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/user_balance_entity.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/balance/get_payout_configs_use_case.dart';
+import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/withdrawal_simulation_entity.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/withdrawal/check_withdrawal_eligibility_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/enums/e_withdrawal_eligibility.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/withdrawal/simulate_withdrawal_use_case.dart';
@@ -36,8 +35,10 @@ class _RetraitPageState extends State<RetraitPage> {
   static const Color darkColor = Colors.black;
   static const Color cardGrey = Color(0xFFE7E9E8);
 
-  PayoutConfigsEntity? _payoutConfigs;
   PaymentPreferenceEntity? _paymentPreference;
+  WithdrawalSimulationEntity? _simulation;
+  int _quoteRequestId = 0;
+  String? _quoteError;
   bool _isLoading = true;
   String? _error;
   bool _isProcessing = false;
@@ -45,23 +46,20 @@ class _RetraitPageState extends State<RetraitPage> {
   @override
   void initState() {
     super.initState();
+    _amountController.addListener(_onAmountChanged);
     _loadData();
   }
 
   Future<void> _loadData() async {
     try {
-      final results = await Future.wait([
-        Modular.get<GetPayoutConfigsUseCase>().call(NoParms()),
-        Modular.get<GetPaymentPreferencesUseCase>().call(NoParms()),
-      ]);
+      final prefs =
+          await Modular.get<GetPaymentPreferencesUseCase>().call(NoParms());
       if (!mounted) return;
-      final configs = results[0] as PayoutConfigsEntity;
-      final prefs = results[1] as List<PaymentPreferenceEntity>;
       setState(() {
-        _payoutConfigs = configs;
         _paymentPreference = prefs.firstOrNull;
         _isLoading = false;
       });
+      _refreshQuote();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -71,46 +69,71 @@ class _RetraitPageState extends State<RetraitPage> {
     }
   }
 
-  bool get _isMobileMoney =>
-      _paymentPreference?.accountType == EAccountType.mobile;
+  void _onAmountChanged() => _refreshQuote();
 
-  MobileMoneyPayoutEntity? get _mobileMoney => _payoutConfigs?.mobileMoney;
-  BankPayoutEntity? get _bank => _payoutConfigs?.bank;
+  Future<void> _refreshQuote() async {
+    final amount = montantBrut;
+    final paymentPreference = _paymentPreference;
+    final requestId = ++_quoteRequestId;
 
-  double get _feeFixedPct => _isMobileMoney
-      ? (_mobileMoney?.feeFixedPct ?? 0)
-      : (_bank?.feeFixedPct ?? 0);
-  double get _feeOperatorPct => _isMobileMoney
-      ? (_mobileMoney?.feeOperatorPct ?? 0)
-      : (_bank?.feeOperatorPct ?? 0);
-  double get _taxFixedPct => _isMobileMoney
-      ? (_mobileMoney?.taxFixedPct ?? 0)
-      : (_bank?.taxFixedPct ?? 0);
-  double get _minWithdrawal => _isMobileMoney
-      ? (_mobileMoney?.minWithdrawal ?? 0)
-      : (_bank?.minWithdrawal ?? 0);
-  double get _maxWithdrawal => _isMobileMoney
-      ? (_mobileMoney?.maxWithdrawal ?? 0)
-      : _mobileMoney?.maxDaily ?? 0;
+    if (amount <= 0 || paymentPreference == null) {
+      if (mounted) {
+        setState(() {
+          _simulation = null;
+          _quoteError = null;
+        });
+      }
+      return;
+    }
+
+    try {
+      final simulation = await Modular.get<SimulateWithdrawalUseCase>().call(
+        SimulateWithdrawalParams(
+          amount: amount,
+          paymentPreferenceUuid: paymentPreference.uuid,
+        ),
+      );
+      if (!mounted || requestId != _quoteRequestId) return;
+      setState(() {
+        _simulation = simulation;
+        _quoteError = null;
+      });
+    } catch (e) {
+      if (!mounted || requestId != _quoteRequestId) return;
+      setState(() {
+        _simulation = null;
+        _quoteError = e is MyHttpClientSideException
+            ? (e.message ?? e.toString())
+            : e.toString();
+      });
+    }
+  }
 
   double get montantBrut {
     final text = _amountController.text.replaceAll(RegExp(r'[^0-9]'), '');
     return double.tryParse(text) ?? 0;
   }
 
-  double get bnc => montantBrut * (_taxFixedPct / 100);
-  double get fraisService => montantBrut * (_feeFixedPct / 100);
-  double get fraisOperateur => montantBrut * (_feeOperatorPct / 100);
-  double get netARecevoir => montantBrut - bnc - fraisService - fraisOperateur;
+  bool get _isMobileMoney =>
+      _paymentPreference?.accountType == EAccountType.mobile;
 
-  bool get _isAmountValid {
-    if (montantBrut <= 0) return false;
-    if (montantBrut < _minWithdrawal) return false;
-    if (_isMobileMoney && _maxWithdrawal > 0 && montantBrut > _maxWithdrawal) {
-      return false;
-    }
-    return true;
-  }
+  double get bnc => (_simulation?.calculation?.tax ?? 0).toDouble();
+  double get fraisService =>
+      (_simulation?.calculation?.feePlatform ?? 0).toDouble();
+  double get fraisOperateur =>
+      (_simulation?.calculation?.feeOperator ?? 0).toDouble();
+  double get netARecevoir =>
+      (_simulation?.calculation?.netAmount ?? montantBrut).toDouble();
+
+  double get _taxFixedPct =>
+      montantBrut > 0 ? (bnc / montantBrut) * 100 : 0;
+  double get _feeFixedPct =>
+      montantBrut > 0 ? (fraisService / montantBrut) * 100 : 0;
+  double get _feeOperatorPct =>
+      montantBrut > 0 ? (fraisOperateur / montantBrut) * 100 : 0;
+
+  bool get _isAmountValid =>
+      montantBrut > 0 && _simulation != null && _quoteError == null;
 
   String formatMontant(double value) {
     return NumberFormat('#,##0', 'fr_FR').format(value).replaceAll(',', ' ');
@@ -131,6 +154,7 @@ class _RetraitPageState extends State<RetraitPage> {
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     super.dispose();
   }
@@ -377,56 +401,19 @@ class _RetraitPageState extends State<RetraitPage> {
     );
   }
 
-  Widget _buildMinMaxText() {
-    final min = formatMontant(_minWithdrawal);
-    final max = _isMobileMoney && _maxWithdrawal > 0
-        ? formatMontant(_maxWithdrawal)
-        : '--';
+  Widget _buildMinMaxText() => const SizedBox.shrink();
+
+  Widget _buildMinMaxTextRed() {
+    final error = _quoteError;
+    if (error == null || error.isEmpty) return const SizedBox.shrink();
     return Text(
-      LocaleKeys.wallet_module_withdrawal_process_minimum_maximum.tr(
-        namedArgs: {'min': min, 'max': max, 'currency': _currencyCode},
-      ),
+      error,
       style: const TextStyle(
-        color: Colors.grey,
+        color: Colors.redAccent,
         fontSize: 11,
         fontWeight: FontWeight.w500,
       ),
     );
-  }
-
-  Widget _buildMinMaxTextRed() {
-    if (montantBrut <= 0) return const SizedBox.shrink();
-    if (montantBrut < _minWithdrawal) {
-      return Text(
-        LocaleKeys.wallet_module_withdrawal_process_minimum.tr(
-          namedArgs: {
-            'amount': formatMontant(_minWithdrawal),
-            'currency': _currencyCode,
-          },
-        ),
-        style: const TextStyle(
-          color: Colors.redAccent,
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-        ),
-      );
-    }
-    if (_isMobileMoney && _maxWithdrawal > 0 && montantBrut > _maxWithdrawal) {
-      return Text(
-        LocaleKeys.wallet_module_withdrawal_process_maximum.tr(
-          namedArgs: {
-            'amount': formatMontant(_maxWithdrawal),
-            'currency': _currencyCode,
-          },
-        ),
-        style: const TextStyle(
-          color: Colors.redAccent,
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-        ),
-      );
-    }
-    return const SizedBox.shrink();
   }
 
   Widget _buildMontantLabel() {
@@ -688,12 +675,14 @@ class _RetraitPageState extends State<RetraitPage> {
         return;
       }
 
-      final simulation = await Modular.get<SimulateWithdrawalUseCase>().call(
-        SimulateWithdrawalParams(
-          amount: amount,
-          paymentPreferenceUuid: paymentPrefs.uuid,
-        ),
-      );
+      final simulation =
+          _simulation ??
+          await Modular.get<SimulateWithdrawalUseCase>().call(
+            SimulateWithdrawalParams(
+              amount: amount,
+              paymentPreferenceUuid: paymentPrefs.uuid,
+            ),
+          );
 
       Modular.get<WalletRoutes>().bordereauPage.push(
             BordereauArgs(

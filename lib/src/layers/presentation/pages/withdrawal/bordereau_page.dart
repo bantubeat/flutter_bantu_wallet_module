@@ -10,7 +10,6 @@ import 'package:flutter_bantu_wallet_module/src/layers/presentation/cubits/user_
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/helpers/ui_alert_helpers.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/localization/string_translate_extension.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/navigation/wallet_routes.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/withdrawal/generate_withdrawal_payment_slip_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/withdrawal/send_withdrawal_mail_otp_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/enums/e_withdrawal_response_status.dart';
 import 'package:flutter_bantu_wallet_module/src/core/use_cases/use_case.dart';
@@ -743,20 +742,19 @@ class _BordereauPageState extends State<BordereauPage> {
     EWithdrawalResponseStatus? status;
     var message = '';
     try {
-      final slip = await Modular.get<GenerateWithdrawalPaymentSlipUseCase>()
-          .call(NoParms());
-
       final balanceCubit = Modular.get<UserBalanceCubit>();
       final balance = balanceCubit.state.data;
       final financialAccountId = balance?.financialWalletNumber ?? '';
 
       final param = CreateWithdrawalRequest(
         otpCode: code,
-        paymentSlip: slip,
+        paymentSlip: '',
         amount: montant,
         paymentPreference: widget.paymentPreference,
         financialAccountId: financialAccountId,
         paymentReference: widget.simulation.paymentReference,
+        expectedNet: widget.simulation.calculation?.netAmount ?? montant,
+        clientReference: widget.simulation.paymentReference,
       );
 
       status = await Modular.get<RequestWithdrawalUseCase>().call(param);

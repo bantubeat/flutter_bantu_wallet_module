@@ -20,6 +20,7 @@ typedef MobilePaymentAccountInfo = ({
 });
 
 typedef BankPaymentAccountInfo = ({
+  CountryCode paymentCountry,
   String bankName,
   String bankAccountNumber,
   String bankSwiftCode,
@@ -48,6 +49,7 @@ class PaymentAccountFormDataType {
         bankAccountInfo = null;
 
   PaymentAccountFormDataType.bankPayment({
+    required CountryCode paymentCountry,
     required String bankName,
     required String bankAccountNumber,
     required String bankSwiftCode,
@@ -56,6 +58,7 @@ class PaymentAccountFormDataType {
   })  : accountType = EAccountType.bankTransfer,
         mobileAccountInfo = null,
         bankAccountInfo = (
+          paymentCountry: paymentCountry,
           bankName: bankName,
           bankAccountNumber: bankAccountNumber,
           bankSwiftCode: bankSwiftCode,
@@ -83,6 +86,7 @@ class PaymentAccountFormDataType {
     if (bankData != null) {
       return PaymentPreferenceInput(
         accountType: accountType,
+        detailCountry: bankData.paymentCountry.code,
         detailBankName: bankData.bankName,
         detailBic: bankData.bankSwiftCode,
         detailIban: bankData.bankAccountNumber,

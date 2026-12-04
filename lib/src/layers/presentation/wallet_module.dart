@@ -4,14 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/get_kyc_status_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/core/generated/locale_keys.g.dart';
-import 'package:flutter_bantu_wallet_module/src/core/use_cases/use_case.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/delete_kyc_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/save_monetization_account_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/save_personal_infos_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/get_profile_completion_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/start_kyc_session_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/upload_monetization_document_use_case.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/account/update_user_profile_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/payment_preference/check_payment_preferences_verification_code_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/payment_preference/check_payment_preferences_email_verification_code_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/payment_preference/resend_payment_preferences_verification_code_use_case.dart';
@@ -31,13 +28,17 @@ import 'package:didit_sdk/sdk_flutter.dart';
 import '../../core/config/wallet_api_keys.dart';
 import '../../core/config/wallet_legal_doc.dart';
 import '../../core/network/api_constants.dart';
+import '../../core/network/finance/finance_config.dart';
+import '../../core/network/finance/finance_session_token_provider.dart';
 import '../../core/network/my_http/my_http.dart';
 
 import '../../layers/data/data_sources/bantubeat_api_data_source.dart';
+import '../../layers/data/data_sources/finance_api_data_source.dart';
+import '../../layers/data/repositories/finance_repository_impl.dart';
+import '../../layers/domain/repositories/finance_repository.dart';
 import '../../layers/data/models/kyc_session_model.dart';
 import '../../layers/data/models/monetization_account_model.dart';
 import '../../layers/data/repositories/exchange_repository_impl.dart';
-import '../../layers/data/repositories/payment_repository_impl.dart';
 import '../../layers/data/repositories/user_repository_impl.dart';
 import '../../layers/data/repositories/balance_repository_impl.dart';
 import '../../layers/data/repositories/public_repository_impl.dart';
@@ -45,30 +46,31 @@ import '../../layers/data/repositories/public_repository_impl.dart';
 import '../../layers/domain/entities/kyc_session_entity.dart';
 import '../../layers/domain/repositories/exchange_repository.dart';
 import '../../layers/domain/repositories/balance_repository.dart';
-import '../../layers/domain/repositories/payment_repository.dart';
 import '../../layers/domain/repositories/public_repository.dart';
 import '../../layers/domain/repositories/user_repository.dart';
 import '../domain/use_cases/account/get_monetization_eligibility_use_case.dart';
 import '../domain/use_cases/withdrawal/check_withdrawal_eligibility_use_case.dart';
 import '../domain/use_cases/currency/convert_fiat_currency_use_case.dart';
-import '../domain/use_cases/bzc_exchange/exchange_bzc_to_fiat_use_case.dart';
 import '../domain/use_cases/bzc_exchange/get_bzc_currency_converter_use_case.dart';
+import '../domain/use_cases/bzc_exchange/get_bzc_purchase_quote_use_case.dart';
 import '../domain/use_cases/bzc_exchange/get_token_prices_use_case.dart';
 import '../domain/use_cases/diamond/convert_diamonds_use_case.dart';
 import '../domain/use_cases/diamond/get_diamond_convert_rate_use_case.dart';
 import '../domain/use_cases/account/get_current_user_use_case.dart';
 import '../domain/use_cases/account/get_monetization_accounts_use_case.dart';
-import '../domain/use_cases/bzc_exchange/get_exchange_bzc_packs_use_case.dart';
 import '../domain/use_cases/bzc_exchange/purchase_token_pack_use_case.dart';
 import '../domain/use_cases/payment_preference/get_payment_preferences_use_case.dart';
 import '../domain/use_cases/account/get_transactions_history_use_case.dart';
-import '../domain/use_cases/bzc_exchange/exchange_fiat_to_bzc_use_case.dart';
 import '../domain/use_cases/currency/get_all_currencies_use_case.dart';
 import '../domain/use_cases/account/get_user_balance_use_case.dart';
 import '../domain/use_cases/balance/get_payout_methods_use_case.dart';
-import '../domain/use_cases/balance/get_payout_configs_use_case.dart';
-import '../domain/use_cases/deposit/make_deposit_direct_payment_use_case.dart';
-import '../domain/use_cases/deposit/request_deposit_payment_link_use_case.dart';
+import '../domain/use_cases/finance/create_finance_deposit_use_case.dart';
+import '../domain/use_cases/finance/estimate_finance_deposit_use_case.dart';
+import '../domain/use_cases/finance/get_finance_balances_use_case.dart';
+import '../domain/use_cases/finance/get_finance_deposit_use_case.dart';
+import '../domain/use_cases/finance/get_finance_deposits_use_case.dart';
+import '../domain/use_cases/finance/get_finance_history_use_case.dart';
+import '../domain/use_cases/finance/get_finance_revenue_summary_use_case.dart';
 
 import '../../layers/presentation/cubits/current_user_cubit.dart';
 import '../../layers/presentation/cubits/user_balance_cubit.dart';
@@ -81,7 +83,6 @@ import '../../layers/presentation/pages/transactions/transactions_page.dart';
 import '../../layers/presentation/pages/beatzcoins/beatzcoins_page.dart';
 import '../../layers/presentation/navigation/wallet_routes.dart';
 import '../../layers/presentation/localization/string_translate_extension.dart';
-import '../domain/use_cases/withdrawal/generate_withdrawal_payment_slip_use_case.dart';
 import '../domain/use_cases/withdrawal/send_withdrawal_mail_otp_use_case.dart';
 import '../domain/use_cases/withdrawal/simulate_withdrawal_use_case.dart';
 import 'pages/home/featlink_wallet_page.dart';
@@ -102,10 +103,12 @@ class WalletModule extends Module {
   final Widget Function() floatingMenuBuilder;
   final VoidCallback onCloseModule;
   final Future<String?> Function() getAccessToken;
+  final Future<String?> Function()? refreshAccessToken;
   final VoidCallback? onGoToKycForm;
   final WalletRoutes _routes;
   final bool isProduction;
   final WalletApiKeys walletApiKeys;
+  final FinanceConfig? financeConfig;
 
   /// Provides the URLs of the legal documents. When null, no legal link is
   /// displayed by the module.
@@ -118,8 +121,10 @@ class WalletModule extends Module {
     required this.walletApiKeys,
     required this.onGoToKycForm,
     required WalletRoutes routes,
+    this.refreshAccessToken,
     this.isProduction = kReleaseMode,
     this.legalUrlBuilder,
+    this.financeConfig,
   }) : _routes = routes;
 
   WalletHttpClient Function() _initWalletHttpClient({required bool withCache}) {
@@ -128,6 +133,20 @@ class WalletModule extends Module {
         baseUrl: ApiConstants.baseUrl,
         cacheEnabled: withCache,
         getAccessToken: getAccessToken,
+        refreshAccessToken: refreshAccessToken,
+      );
+    };
+  }
+
+  WalletHttpClient Function() _initFinanceAppClient(FinanceConfig config) {
+    return () {
+      return WalletHttpClientDioImplemenation(
+        baseUrl: config.sessionTokenBaseUrl,
+        getAccessToken: getAccessToken,
+        refreshAccessToken: refreshAccessToken,
+        connectTimeout: config.requestTimeout,
+        receiveTimeout: config.requestTimeout,
+        sendTimeout: config.requestTimeout,
       );
     };
   }
@@ -216,11 +235,6 @@ class WalletModule extends Module {
           LocaleKeys.wallet_module_kyc_session_verification_cancelled.tr(),
         );
         debugPrint('User cancelled');
-        unawaited(
-          Modular.get<DeleteKycUseCase>().call(NoParms()).catchError((err) {
-            debugPrint('[WalletModule] delete KYC on cancel: $err');
-          }),
-        );
       case VerificationFailed(:final error):
         String errorMessage = _getErrorMessage(error);
         UiAlertHelpers.showErrorToast(errorMessage);
@@ -266,6 +280,9 @@ class WalletModule extends Module {
   @override
   void binds(i) {
     const withCacheKey = 'WalletModule@with_cache_key';
+    const financeAppClientKey = 'WalletModule@finance_app_client';
+    const financeClientKey = 'WalletModule@finance_client';
+    const authClientKey = 'WalletModule@auth_client';
     i.add<bool>(() => isProduction, key: _isProductionKey);
     // Core
     i.addSingleton<WalletHttpClient>(_initWalletHttpClient(withCache: false));
@@ -274,32 +291,83 @@ class WalletModule extends Module {
       key: withCacheKey,
     );
     i.addInstance<WalletApiKeys>(walletApiKeys);
+    i.addSingleton<WalletHttpClient>(
+      () => WalletHttpClientDioImplemenation(
+        baseUrl: ApiConstants.featlinkBaseUrl,
+        getAccessToken: getAccessToken,
+        refreshAccessToken: refreshAccessToken,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+        sendTimeout: const Duration(seconds: 15),
+      ),
+      key: authClientKey,
+    );
+
+    // Finance layer
+    final resolvedFinanceConfig = financeConfig ?? FinanceConfig.defaults();
+    i.addInstance<FinanceConfig>(resolvedFinanceConfig);
+    i.addSingleton<WalletHttpClient>(
+      _initFinanceAppClient(resolvedFinanceConfig),
+      key: financeAppClientKey,
+    );
+    i.addSingleton<FinanceSessionTokenProvider>(
+      () => FinanceSessionTokenProvider(
+        client: Modular.get<WalletHttpClient>(key: financeAppClientKey),
+        config: Modular.get<FinanceConfig>(),
+      ),
+    );
+    i.addSingleton<WalletHttpClient>(
+      () => WalletHttpClientDioImplemenation(
+        baseUrl: resolvedFinanceConfig.clientBaseUrl,
+        getAccessToken: () =>
+            Modular.get<FinanceSessionTokenProvider>().token(),
+        refreshAccessToken: () =>
+            Modular.get<FinanceSessionTokenProvider>().refresh(),
+        connectTimeout: resolvedFinanceConfig.requestTimeout,
+        receiveTimeout: resolvedFinanceConfig.requestTimeout,
+        sendTimeout: resolvedFinanceConfig.requestTimeout,
+      ),
+      key: financeClientKey,
+    );
+    i.addSingleton<FinanceApiDataSource>(
+      () => FinanceApiDataSource(
+        client: Modular.get<WalletHttpClient>(key: financeClientKey),
+        appClient: Modular.get<WalletHttpClient>(key: financeAppClientKey),
+        config: Modular.get<FinanceConfig>(),
+      ),
+    );
+    i.addSingleton<FinanceRepository>(
+      () => FinanceRepositoryImpl(Modular.get<FinanceApiDataSource>()),
+    );
 
     // Data layer dependencies
     i.addSingleton(
       () => BantubeatApiDataSource(
         client: Modular.get<WalletHttpClient>(),
         cachedClient: Modular.get<WalletHttpClient>(key: withCacheKey),
+        authClient: Modular.get<WalletHttpClient>(key: authClientKey),
       ),
     );
 
     // Domain layer dependencies
     // -- Domain Reposities
-    i.addSingleton<BalanceRepository>(BalanceRepositoryImpl.new);
+    i.addSingleton<BalanceRepository>(
+      () => BalanceRepositoryImpl(
+        Modular.get<BantubeatApiDataSource>(),
+        financeRepository: Modular.get<FinanceRepository>(),
+      ),
+    );
     i.addSingleton<PublicRepository>(PublicRepositoryImpl.new);
     i.addSingleton<ExchangeRepository>(ExchangeRepositoryImpl.new);
     i.addSingleton<UserRepository>(UserRepositoryImpl.new);
-    i.addSingleton<PaymentRepository>(PaymentRepositoryImpl.new);
 
     // -- Domain Use Cases
     i.add(CheckWithdrawalEligibilityUseCase.new);
     i.add(ConvertFiatCurrencyUseCase.new);
-    i.add(ExchangeBzcToFiatUseCase.new);
-    i.add(ExchangeFiatToBzcUseCase.new);
     i.add(GetAllCurrenciesUseCase.new);
     i.add(GetBzcCurrencyConverterUseCase.new);
+    i.add(GetBzcPurchaseQuoteUseCase.new);
     i.add(GetCurrentUserUseCase.new);
-    i.add(GetExchangeBzcPacksUseCase.new);
     i.add(GetTokenPricesUseCase.new);
     i.add(GetDiamondConvertRateUseCase.new);
     i.add(ConvertDiamondsUseCase.new);
@@ -307,27 +375,28 @@ class WalletModule extends Module {
     i.add(GetUserBalanceUseCase.new);
     i.add(GetMonetizationEligibilityUseCase.new);
     i.add(GetMonetizationAccountsUseCase.new);
-    i.add(MakeDepositDirectPaymentUseCase.new);
     i.add(PurchaseTokenPackUseCase.new);
-    i.add(RequestDepositPaymentLinkUseCase.new);
+    i.add(GetFinanceBalancesUseCase.new);
+    i.add(GetFinanceHistoryUseCase.new);
+    i.add(GetFinanceRevenueSummaryUseCase.new);
+    i.add(GetFinanceDepositsUseCase.new);
+    i.add(EstimateFinanceDepositUseCase.new);
+    i.add(GetFinanceDepositUseCase.new);
+    i.add(CreateFinanceDepositUseCase.new);
     i.add(GetPaymentPreferencesUseCase.new);
     i.add(UpdatePaymentPreferencesUseCase.new);
     i.add(CheckPaymentPreferencesVerificationCodeUseCase.new);
     i.add(CheckPaymentPreferencesEmailVerificationCodeUseCase.new);
-    i.add(GenerateWithdrawalPaymentSlipUseCase.new);
     i.add(SendWithdrawalMailOtpUseCase.new);
     i.add(RequestWithdrawalUseCase.new);
     i.add(SimulateWithdrawalUseCase.new);
     i.add(GetKycStatusUseCase.new);
     i.add(StartKycSessionUseCase.new);
-    i.add(DeleteKycUseCase.new);
     i.add(UploadMonetizationDocumentUseCase.new);
     i.add(SaveMonetizationAccountUseCase.new);
-    i.add(UpdateUserProfileUseCase.new);
     i.add(SavePersonalInfosUseCase.new);
     i.add(GetProfileCompletionUseCase.new);
     i.add(GetPayoutMethodsUseCase.new);
-    i.add(GetPayoutConfigsUseCase.new);
     i.add(ResendPaymentPreferencesVerificationCodeUseCase.new);
     i.add(ResendPaymentPreferencesEmailVerificationCodeUseCase.new);
 

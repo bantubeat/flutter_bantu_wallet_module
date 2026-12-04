@@ -4,7 +4,6 @@ import 'package:flutter_bantu_wallet_module/flutter_bantu_wallet_module.dart';
 import 'package:flutter_bantu_wallet_module/src/core/use_cases/use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/enums/e_withdrawal_eligibility.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/withdrawal/check_withdrawal_eligibility_use_case.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/withdrawal/generate_withdrawal_payment_slip_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/payment_preference/get_payment_preferences_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/value_objects/requests/create_withdrawal_request.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/helpers/ui_alert_helpers.dart';

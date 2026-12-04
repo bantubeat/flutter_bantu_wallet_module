@@ -7,25 +7,18 @@ import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/profile_c
 import 'package:flutter_bantu_wallet_module/src/layers/domain/value_objects/requests/create_withdrawal_request.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/value_objects/requests/payment_preference_input.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/value_objects/requests/personal_infos_input.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/domain/value_objects/requests/update_user_profile_input.dart';
 
 import '../../../core/network/my_http/my_http.dart';
 import '../../domain/entities/enums/e_withdrawal_eligibility.dart';
-import '../../domain/entities/financial_transaction_entity.dart';
+import '../models/bzc_purchase_quote_model.dart';
 import '../models/currency_item_model.dart';
 import '../models/currency_rates_model.dart';
-import '../models/deposit_payment_link_model.dart';
 import '../models/diamond_convert_rate_model.dart';
-import '../models/financial_transaction_model.dart';
-import '../models/user_balance_model.dart';
-import '../models/exchange_bzc_pack_model.dart';
 import '../models/payment_preference_model.dart';
 import '../models/payout_method_model.dart';
-import '../models/payout_configs_model.dart';
 import '../models/exchange_transaction_model.dart';
 import '../models/withdrawal_simulation_model.dart';
 import '../models/kyc_session_model.dart';
-import '../models/monetization_account_model.dart';
 import '../models/token_price_model.dart';
 import '../models/user_model.dart';
 
@@ -34,57 +27,69 @@ import '../models/user_model.dart';
 /// api path to call, first is the HTTP METHOD to use GET, POST, etc
 /// then the second is the uri in cameCase, so GET /public/all-currencies will
 /// be  get$publicAllCurrencies.
+const _supportedCurrencyCodes = <String, String>{
+  'EUR': 'Euro',
+  'USD': 'Dollar américain',
+  'XAF': 'Franc CFA (CEMAC)',
+  'XOF': 'Franc CFA (UEMOA)',
+  'NGN': 'Naira nigérian',
+  'GHS': 'Cedi ghanéen',
+  'KES': 'Shilling kényan',
+  'UGX': 'Shilling ougandais',
+  'RWF': 'Franc rwandais',
+  'TZS': 'Shilling tanzanien',
+  'MAD': 'Dirham marocain',
+  'DZD': 'Dinar algérien',
+  'TND': 'Dinar tunisien',
+  'EGP': 'Livre égyptienne',
+  'ZAR': 'Rand sud-africain',
+  'CDF': 'Franc congolais',
+  'GNF': 'Franc guinéen',
+};
+
 final class BantubeatApiDataSource {
   final WalletHttpClient _client;
   final WalletHttpClient _cachedClient;
+  final WalletHttpClient _authClient;
 
   const BantubeatApiDataSource({
     required WalletHttpClient client,
     required WalletHttpClient cachedClient,
+    WalletHttpClient? authClient,
   })  : _client = client,
-        _cachedClient = cachedClient;
-
-  String _mapToQueryParams(Map<String, dynamic> params) {
-    return params.entries.map((e) {
-      return '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value.toString())}';
-    }).join('&');
-  }
+        _cachedClient = cachedClient,
+        _authClient = authClient ?? client;
 
   Future<UserModel> get$authUser() {
-    return _client.get('/auth/user').then((r) => UserModel.fromJson(r.data));
+    return _authClient
+        .get('/auth/user')
+        .then((r) => UserModel.fromJson(r.data));
   }
 
   /// Check if the current user's profile is complete.
-  Future<ProfileCompletionEntity> get$accountUserProfileCompletion() {
-    return _client
-        .get('/account/user/profile-completion')
+  Future<ProfileCompletionEntity> get$accountProfileCompletion() {
+    return _authClient
+        .get('/account/profile-completion')
         .then((r) => ProfileCompletionEntity.fromJson(r.data));
   }
 
-  /// Update the current user's profile.
-  Future<void> put$accountUser(UpdateUserProfileInput input) {
-    return _client.post('/account/user', body: input.toJson()).then((r) => {});
-  }
-
   /// Save the current user's personal informations.
-  Future<void> post$accountPersonalInfos(PersonalInfosInput input) {
-    return _client
-        .post('/account/user/personal-info', body: input.toJson())
+  Future<void> patch$accountPersonalInfos(PersonalInfosInput input) {
+    return _authClient
+        .patch('/account/personal-infos', body: input.toJson())
         .then((r) => {});
   }
 
-  Future<UserBalanceModel> get$balance() {
-    return _client
-        .get('/balance')
-        .then((r) => UserBalanceModel.fromJson(r.data));
-  }
-
-  Future<List<CurrencyItemModel>> get$publicAllCurrencies() {
-    return _cachedClient
-        .get('/public/all-currencies')
-        .then((r) => r.data as List)
-        .then((list) => list.map((e) => e as Map<String, dynamic>))
-        .then((jsonList) => jsonList.map(CurrencyItemModel.fromJson).toList());
+  Future<List<CurrencyItemModel>> get$publicAllCurrencies() async {
+    return _supportedCurrencyCodes.entries
+        .map(
+          (e) => CurrencyItemModel(
+            code: e.key,
+            oneEurValue: 1,
+            description: e.value,
+          ),
+        )
+        .toList();
   }
 
   /// Get currencies rates
@@ -94,40 +99,81 @@ final class BantubeatApiDataSource {
         .then((r) => CurrencyRatesModel.fromJson(r.data));
   }
 
-  /// Exchange BZC to Fiat
-  Future<ExchangeTransactionModel> post$exchangeBzcToFiat(double quantity) {
-    return _client.post(
-      '/exchanges/bzc_to_fiat',
-      body: {'quantity': quantity},
-    ).then((r) => ExchangeTransactionModel.fromJson(r.data));
-  }
-
   Future<List<EligibleCountry>?> get$checkMonetizationEligibleCountries([
     String? countryCode,
-  ]) {
-    final query = countryCode == null ? '' : '?country_code=$countryCode';
-    return _client
-        .get(
-      '/public/monetization-eligible-countries$query',
-    )
-        .then((res) {
-      final data = res.data;
-      if (data is List) {
-        return data.map((e) => EligibleCountry.fromJson(e)).toList();
-      } else {
-        return null;
-      }
-      // return Balance.fromJson(res.data);
-    });
+  ]) async {
+    final code = countryCode?.trim();
+    if (code == null || code.isEmpty) return null;
+
+    try {
+      final response = await _authClient.get(
+        '/pro-profile/monetization/check-country'
+        '?country_code=${Uri.encodeComponent(code.toUpperCase())}',
+      );
+      final data = response.data;
+      final config = _extractCountryConfig(data);
+      if (config == null) return null;
+      return [EligibleCountry.fromJson(config)];
+    } on MyHttpClientSideException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
-  /// Check if user can make a withdrawal
-  /// return the httpStatus code returned by backend
+  /// Country codes enabled for a monetisation tool (e.g. `gift`).
+  Future<List<String>> get$financeMonetisationCountries(String tool) async {
+    final data = await _authClient.get(
+      '/finance/monetisation/countries'
+      '?tool=${Uri.encodeComponent(tool)}',
+    ).then((r) => r.data);
+    final countries = data is Map ? data['countries'] : null;
+    if (countries is! List) return [];
+    return countries.whereType<String>().toList();
+  }
+
+  Map<String, dynamic>? _extractCountryConfig(dynamic data) {
+    if (data is! Map) return null;
+
+    final map = data.cast<String, dynamic>();
+    for (final key in const ['data', 'country', 'config']) {
+      final nested = map[key];
+      if (nested is Map) return nested.cast<String, dynamic>();
+    }
+    return map;
+  }
+
+  /// Check if user can make a withdrawal from the finance KYC conditions.
   Future<EWithdrawalEligibility> get$checkWithdrawalEligibilityStatus() async {
     try {
-      await _client.get('/balance/can-i-make-a-withdrawals');
+      final response = await _authClient.get('/finance/users/kyc');
+      final data = response.data;
+      final kyc = data is Map ? data['kyc'] : null;
+      final withdrawals = kyc is Map
+          ? kyc['withdrawals']
+          : data is Map
+              ? data['withdrawals']
+              : null;
 
-      return EWithdrawalEligibility.eligible;
+      if (withdrawals is! Map) return EWithdrawalEligibility.eligible;
+      if (withdrawals['allowed'] == true) {
+        return EWithdrawalEligibility.eligible;
+      }
+
+      final reason = withdrawals['reason']?.toString().toLowerCase();
+      switch (reason) {
+        case 'kyc_required':
+          return EWithdrawalEligibility.kycNotValidated;
+        case 'too_early':
+        case 'withdrawal_locked':
+          return EWithdrawalEligibility.invalidRequestPeriod;
+        case 'pending_withdrawal':
+        case 'too_frequent':
+          return EWithdrawalEligibility.pendingWithdrawal;
+        case 'already_made_withdrawal':
+          return EWithdrawalEligibility.alreadyMadeWithdrawal;
+        default:
+          return EWithdrawalEligibility.unknownError;
+      }
     } on MyHttpClientSideException catch (err) {
       final statusCode = err.statusCode;
       return EWithdrawalEligibility.values.firstWhere(
@@ -139,215 +185,168 @@ final class BantubeatApiDataSource {
     }
   }
 
-  /// Get payment preferences
-  Future<List<PaymentPreferenceModel>> get$paymentPreferences() {
-    return _client
-        .get('/balance/payment-preferences')
-        .then((r) => r.data as List)
-        .then((list) => list.map((e) => e as Map<String, dynamic>))
-        .then((jsonList) => jsonList.map(PaymentPreferenceModel.fromJson))
-        .then((iterable) => iterable.toList());
+  Future<List<Map<String, dynamic>>> get$financePayoutPreferences() async {
+    final data = await _authClient
+        .get('/finance/payout-preferences')
+        .then((r) => r.data);
+    final items = data is Map<String, dynamic> ? data['items'] : data;
+    if (items is! List) return [];
+    return items.whereType<Map<String, dynamic>>().toList();
   }
 
-  /// Post payment preferences
   Future<PaymentPreferenceModel> post$paymentPreferences(
     PaymentPreferenceInput input,
   ) {
-    return _client
-        .post('/balance/payment-preferences', body: input.toJson())
-        .then((r) => PaymentPreferenceModel.fromJson(r.data));
+    final body = input.toJson();
+    return _authClient.post(
+      '/finance/payout-preferences',
+      body: {
+        'method': input.accountType == EAccountType.bankTransfer
+            ? 'bank'
+            : 'mobile_money',
+        'detail_country': body['detail_country'] ?? '',
+        'first_name': body['first_name'] ?? '',
+        'last_name': body['last_name'] ?? '',
+        'birth_date': body['birth_date'] ?? '',
+        'city': body['city'] ?? '',
+        'postal_code': body['postal_code'] ?? '',
+        for (final key in const [
+          'detail_operator',
+          'detail_phone',
+          'detail_iban',
+          'detail_bank_name',
+          'detail_bic',
+          'street',
+        ])
+          if (body[key] != null) key: body[key],
+      },
+    ).then((r) => PaymentPreferenceModel.fromPayoutPreferenceJson(r.data));
   }
 
-  /// Post payment preferences code validation
   Future<void> post$paymentPreferencesVerifyOtp({
     required String uuid,
     required String code,
   }) {
-    return _client.post(
-      '/balance/payment-preferences/verify-otp',
-      body: {'uuid': uuid, 'code': code},
-    ).then((r) {});
+    return _authClient.post(
+      '/finance/payout-preferences/$uuid/verify-phone-otp',
+      body: {'code': code},
+    ).then((r) => {});
   }
 
-  /// Post payment preferences code resend
-  Future<void> post$paymentPreferencesResendCode() {
-    return _client
-        .post('balance/payment-preferences/resend-code')
+
+  Future<void> post$paymentPreferencesResendCode({required String uuid}) {
+    return _authClient
+        .post('/finance/payout-preferences/$uuid/resend-phone-otp')
         .then((r) => {});
   }
 
-  /// Post payment preferences email code validation
   Future<void> post$paymentPreferencesVerifyEmailCode({
     required String uuid,
     required String code,
   }) {
-    return _client.post(
-      '/balance/payment-preferences/verify-email-code',
-      body: {'uuid': uuid, 'code': code},
-    ).then((r) {});
+    return _authClient.post(
+      '/finance/payout-preferences/$uuid/verify-email-otp',
+      body: {'code': code},
+    ).then((r) => {});
   }
 
-  /// Post payment preferences email code resend
+
   Future<void> post$paymentPreferencesResendEmailCode({
     required String uuid,
   }) {
-    return _client.post(
-      'balance/payment-preferences/resend-email-code',
-      body: {'uuid': uuid},
-    ).then((r) => {});
+    return _authClient
+        .post('/finance/payout-preferences/$uuid/resend-email-otp')
+        .then((r) => {});
   }
 
-  /// Post payment preferences code resend
-  Future<String> get$publicGenerateWithdrawalPaymentSlip() {
-    return _client
-        .get('public/generate-withdrawal-payment-slip')
-        .then((r) => r.data['data']);
-  }
-
-  /// Get BZC exchange packs
-  Future<List<ExchangeBzcPackModel>> get$publicExchangeBzcPacks() {
-    return _cachedClient
-        .get('/public/exchange-bzc-packs')
-        .then((r) => r.data as List)
-        .then((list) => list.map((e) => e as Map<String, dynamic>))
-        .then((jsonList) => jsonList.map(ExchangeBzcPackModel.fromJson))
-        .then((iterable) => iterable.toList());
-  }
-
-  /// Get token packs for the current user's monetary zone
-  Future<TokenPriceModel> get$tokenPacks() {
-    return _client
-        .get('/token-packs')
+  /// Get token packs for the given country.
+  Future<TokenPriceModel> get$publicTokenPrices(String countryCode) {
+    final code = countryCode.trim().toUpperCase();
+    return _authClient
+        .get('/public/token-prices/${Uri.encodeComponent(code)}')
         .then((r) => TokenPriceModel.fromJson(r.data));
   }
 
-  /// Get the diamond conversion rate for the current user's monetary zone
+  /// Get the diamond conversion quote for the current user's full balance.
   Future<DiamondConvertRateModel> get$diamondConvertRate() {
-    return _client
-        .get('/diamond/convert-rate')
-        .then((r) => DiamondConvertRateModel.fromJson(r.data));
+    return _authClient
+        .get('/finance/diamonds/conversion-quote')
+        .then((r) => DiamondConvertRateModel.fromFinanceQuote(r.data));
   }
 
-  /// Convert diamonds to stars for the current user
-  Future<void> post$diamondConvert(double diamondAmount) {
-    return _client.post(
-      '/diamond/convert',
-      body: {'diamond_amount': diamondAmount},
-    ).then((r) => {});
-  }
-
-  /// Purchase a token pack for the current user
-  Future<ExchangeTransactionModel> post$tokenPackPurchase(double tokenCount) {
-    return _client.post(
-      '/token-packs/purchase',
-      body: {'token_count': tokenCount.toInt().toString()},
-    ).then((r) => ExchangeTransactionModel.fromJson(r.data));
-  }
-
-  /// Exchange Fiat to BZC (with pack)
-  Future<ExchangeTransactionModel> post$exchangeFiatToBzcWithPack({
-    required double amount,
-    required int exchangeBzcPackId,
+  /// Convert all available diamonds using the accepted quote value.
+  Future<void> post$financeDiamondConvert({
+    required String expectedValue,
+    required String clientReference,
   }) {
-    return _client.post(
-      '/exchanges/fiat_to_bzc',
-      body: {'amount': amount, 'bzc_exchange_pack_id': exchangeBzcPackId},
-    ).then((r) => ExchangeTransactionModel.fromJson(r.data));
+    return _authClient.post(
+      '/finance/diamonds/convert',
+      body: {
+        'expected_value': expectedValue,
+        'client_reference': clientReference,
+      },
+    ).then((r) {});
   }
 
-  /// Exchange Fiat to BZC (custom amount)
-  Future<ExchangeTransactionModel> post$exchangeFiatToBzcCustom(double amount) {
-    return _client
-        .post('/exchanges/fiat_to_bzc', body: {'amount': amount}).then(
-      (r) => ExchangeTransactionModel.fromJson(r.data),
+  /// Quote a BZC purchase.
+  Future<BzcPurchaseQuoteModel> get$financeBzcQuote(int quantity) {
+    return _authClient
+        .get('/finance/bzc/quote?quantity=$quantity')
+        .then((r) => BzcPurchaseQuoteModel.fromJson(r.data));
+  }
+
+  /// Purchase BZC with an accepted quote.
+  Future<ExchangeTransactionModel> post$financeBzcPurchase({
+    required int quantity,
+    required String expectedTotalTtc,
+    required String clientReference,
+  }) {
+    return _authClient.post(
+      '/finance/bzc/purchase',
+      body: {
+        'quantity': quantity,
+        'expected_total_ttc': expectedTotalTtc,
+        'client_reference': clientReference,
+      },
+      headers: {'Idempotency-Key': clientReference},
+    ).then(
+      (r) => ExchangeTransactionModel.fromFinanceBzcPurchase(r.data),
     );
   }
 
-  /// Get transactions with pagination
-  Future<List<FinancialTransactionModel>> get$transactions({
-    required int limit,
-    int page = 1,
-    List<EFinancialTxStatus>? statusList,
-    List<EFinancialTxType>? typesList,
-    AccountType? accountType,
-    String? keyword,
-  }) {
-    String queryString = _mapToQueryParams({
-      'limit': limit,
-      'page': page,
-      if (accountType != null) 'account_type': accountType.name,
-      if (keyword != null) 'keyword': keyword,
-      if (statusList != null)
-        for (final status in statusList) 'financial_tx_status[]': status.value,
-      if (typesList != null)
-        for (final type in typesList) 'financial_tx_type[]': type.value,
-    });
-    return _client
-        .get('/balance/transactions?$queryString')
-        .then((r) => r.data['data'] as List)
-        .then((list) => list.map((e) => e as Map<String, dynamic>))
-        .then((jsonList) => jsonList.map(FinancialTransactionModel.fromJson))
-        .then((iterable) => iterable.toList());
-  }
-
-  Future<PayoutMethodsResultModel> get$balancePayoutMethods() {
-    return _client
-        .get('/balance/payout-methods')
-        .then((r) => PayoutMethodsResultModel.fromJson(r.data));
-  }
-
-  Future<PayoutConfigsModel> get$payoutConfigs() {
-    return _client
-        .get('/balance/payout-configs')
-        .then((r) => PayoutConfigsModel.fromJson(r.data));
-  }
-
-  Future<DepositPaymentLinkModel> post$depositPaymentRequestPaymentLink({
-    required String paymentMethod,
-    required double amount,
-    String? currency,
-  }) {
-    return _client.post(
-      '/deposit-payment/request-payment-link',
-      body: {
-        'amount': amount.toString(),
-        'payment_method': paymentMethod,
-        if (currency != null) 'currency': currency,
-      },
-    ).then((r) => DepositPaymentLinkModel.fromJson(r.data));
-  }
-
-  Future<FinancialTransactionModel> post$depositPaymentMakeDirectPayment({
-    required String paymentMethod,
-    required double amount,
-    String? currency,
-    String? stripeToken,
-  }) {
-    return _client.post(
-      '/deposit-payment/make-direct-payment',
-      body: {
-        'amount': amount.toString(),
-        'payment_method': paymentMethod,
-        if (currency != null) 'currency': currency,
-        'meta': {
-          if (stripeToken != null) 'stripe_token': stripeToken,
-        },
-      },
-    ).then((r) => FinancialTransactionModel.fromJson(r.data));
+  Future<PayoutMethodsResultModel> get$financePayoutOptions() async {
+    final data =
+        await _authClient.get('/finance/payout-options').then((r) => r.data);
+    final json = data is Map
+        ? (data['options'] is Map ? data['options'] : data)
+        : <String, dynamic>{};
+    return PayoutMethodsResultModel.fromJson(Map<String, dynamic>.from(json));
   }
 
   Future<EKycStatus> get$accountKyc() async {
     try {
-      final response = await _client.get('/account/kyc');
-      final status = response.data['status'];
+      final response = await _authClient.get('/finance/users/kyc');
+      final data = response.data;
+      final kyc = data is Map ? data['kyc'] : null;
+      final status = kyc is Map
+          ? kyc['status']
+          : data is Map
+              ? data['status']
+              : null;
       if (status == null || status is! String) return EKycStatus.unknow;
       switch (status.toUpperCase()) {
         case 'PENDING':
+        case 'IN_REVIEW':
           return EKycStatus.pending;
         case 'SUCCESS':
+        case 'APPROVED':
           return EKycStatus.success;
         case 'FAILED':
+        case 'DECLINED':
+        case 'EXPIRED':
           return EKycStatus.failed;
+        case 'NONE':
+          return EKycStatus.notSubmitted;
         default:
           return EKycStatus.unknow;
       }
@@ -359,19 +358,19 @@ final class BantubeatApiDataSource {
     }
   }
 
-  Future<void> post$accountUserGenerateMailOtp() {
-    return _client.post('/account/user/generate-mail-otp').then((r) => {});
+  Future<void> post$financeWithdrawalsSendOtp() {
+    return _authClient
+        .post('/finance/withdrawals/send-otp')
+        .then((r) => {});
   }
 
   Future<KycSessionModel> post$accountKycSession({required bool isCompany}) {
-    return _client.post(
-      '/account/kyc/session',
-      body: {'is_company': isCompany ? 1 : 0},
+    final reference = 'kyc-${isCompany ? 'company' : 'personal'}-'
+        '${DateTime.now().microsecondsSinceEpoch}';
+    return _authClient.post(
+      '/finance/users/kyc/session',
+      body: {'client_reference': reference},
     ).then((r) => KycSessionModel.fromJson(r.data));
-  }
-
-  Future<void> delete$accountKyc() {
-    return _client.delete('/account/kyc').then((r) => {});
   }
 
   /// Upload a file as multipart/form-data. The [context] value determines the
@@ -409,16 +408,14 @@ final class BantubeatApiDataSource {
     );
   }
 
-  /// Create or update the monetization account for the given [accountType].
-  /// If an account of the same type already exists it is updated and its
-  /// status goes back to pending.
-  Future<void> post$monetizationAccount({
+  /// Create or update the tax identity for the given [accountType].
+  Future<void> post$financeTaxIdentities({
     required String accountType,
     required String fiscalIdNumber,
     required String documentUrl,
   }) {
-    return _client.post(
-      '/account/monetization-accounts',
+    return _authClient.post(
+      '/finance/tax-identities',
       body: {
         'account_type': accountType,
         'fiscal_id_number': fiscalIdNumber,
@@ -427,49 +424,90 @@ final class BantubeatApiDataSource {
     ).then((r) => {});
   }
 
-  /// Get the current user's monetization accounts. Returns an empty list when
-  /// none exists (404).
-  Future<List<MonetizationAccountModel>> get$monetizationAccounts() async {
+  Future<List<Map<String, dynamic>>> get$financeTaxIdentities() async {
+    final data = await _authClient
+        .get('/finance/tax-identities')
+        .then((r) => r.data);
+    final List<dynamic> list;
+    if (data is List) {
+      list = data;
+    } else if (data is Map) {
+      final items = data['items'] ?? data['data'];
+      list = items is List ? items : const [];
+    } else {
+      list = const [];
+    }
+    return list
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<void> delete$financeTaxIdentity(String uuid) {
+    return _authClient
+        .delete('/finance/tax-identities/$uuid')
+        .then((r) => {});
+  }
+
+  /// Get the current user's payout accounts. Returns an empty list when none
+  /// exists.
+  Future<List<Map<String, dynamic>>> get$financePayoutAccounts() async {
     try {
-      final data = await _client
-          .get('/account/monetization-accounts')
+      final data = await _authClient
+          .get('/finance/payout-accounts')
           .then((r) => r.data);
-      if (data is! List) return [];
-      return data
-          .whereType<Map<String, dynamic>>()
-          .map(MonetizationAccountModel.fromJson)
-          .toList();
+      final accounts = data is Map<String, dynamic>
+          ? data['payout_accounts']
+          : data;
+      if (accounts is! List) return [];
+      return accounts.whereType<Map<String, dynamic>>().toList();
     } on MyHttpNotFoundException {
       return [];
     }
   }
 
-  Future<EWithdrawalResponseStatus> post$balanceWithdrawals(
+  Future<EWithdrawalResponseStatus> post$financeWithdrawals(
     CreateWithdrawalRequest request,
   ) {
-    return _client
-        .post('/balance/withdrawals', body: request.toHttpBody())
-        .then((r) => EWithdrawalResponseStatus.successfullyCreated)
-        .catchError((err) {
-      if (err is MyHttpClientSideException) {
-        return EWithdrawalResponseStatus.fromHttpCode(err.statusCode);
-      }
-      throw err;
-    });
+    final clientReference = request.clientReference ??
+        'wd-${DateTime.now().microsecondsSinceEpoch}';
+    return _authClient.post(
+      '/finance/withdrawals',
+      headers: {'Idempotency-Key': clientReference},
+      body: {
+        'payout_account': request.paymentPreference.uuid,
+        'amount': request.amount.toString(),
+        'expected_net': (request.expectedNet ?? request.amount).toString(),
+        'certified': true,
+        'client_reference': clientReference,
+        'otp_code': request.otpCode,
+      },
+    ).then((r) => EWithdrawalResponseStatus.successfullyCreated).catchError(
+      (err) {
+        if (err is MyHttpClientSideException) {
+          return EWithdrawalResponseStatus.fromHttpCode(err.statusCode);
+        }
+        throw err;
+      },
+    );
   }
 
-  Future<WithdrawalSimulationModel> post$balanceWithdrawalsSimulate({
+  Future<WithdrawalSimulationModel> get$financeWithdrawalsQuote({
     required num amount,
-    required String paymentPreferenceUuid,
+    required String payoutAccount,
   }) {
-    return _client
-        .post(
-      '/balance/withdrawals/simulate',
-      body: {
-        'amount': amount,
-        'payment_preference_uuid': paymentPreferenceUuid,
-      },
-    )
-        .then((r) => WithdrawalSimulationModel.fromJson(r.data));
+    return _authClient
+        .get(
+          '/finance/withdrawals/quote'
+          '?payout_account=${Uri.encodeComponent(payoutAccount)}'
+          '&amount=${Uri.encodeComponent(amount.toString())}',
+        )
+        .then(
+          (r) => WithdrawalSimulationModel.fromFinanceQuote(
+            r.data,
+            amount: amount,
+            payoutAccount: payoutAccount,
+          ),
+        );
   }
 }

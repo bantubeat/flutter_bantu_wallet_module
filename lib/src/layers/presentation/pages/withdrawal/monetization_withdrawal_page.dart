@@ -69,20 +69,15 @@ class _MonetizationWithdrawalPageState
   bool? _isProfileComplete;
   DiamondConvertRateEntity? _diamondConvertRate;
 
-  /// True once the user has at least one monetization account with an
-  /// approved review status.
-  bool get _hasTaxId =>
-      _monetizationAccounts?.any((a) => a.fiscalIdNumber.isNotEmpty) ?? false;
-  // bool get _hasTaxId =>
-  //     _monetizationAccounts?.any((a) => a.isApproved) ?? false;
+  /// True once the user has at least one active payout account.
+  bool get _hasTaxId => _monetizationAccounts?.any((a) => a.isActive) ?? false;
 
-  /// Premier compte de monétisation disposant d'un identifiant fiscal
-  /// renseigné, utilisé pour afficher la donnée sauvegardée.
+  /// First active payout account, used to display the saved account.
   MonetizationAccountModel? get _taxIdAccount {
     final accounts = _monetizationAccounts;
     if (accounts == null) return null;
     for (final account in accounts) {
-      if (account.fiscalIdNumber.isNotEmpty) return account;
+      if (account.isActive) return account;
     }
     return null;
   }
@@ -163,7 +158,7 @@ class _MonetizationWithdrawalPageState
         Modular.get<GetKycStatusUseCase>().call(NoParms()),
         Modular.get<GetPaymentPreferencesUseCase>().call(NoParms()),
         Modular.get<GetMonetizationEligibilityUseCase>().call(countryCode),
-        Modular.get<GetDiamondConvertRateUseCase>().call(NoParms()),
+        _loadDiamondConvertRate(),
         Modular.get<GetMonetizationAccountsUseCase>().call(NoParms()),
       ]);
       if (!mounted) return;
@@ -171,7 +166,7 @@ class _MonetizationWithdrawalPageState
         _kycStatus = results[0] as EKycStatus;
         _paymentPreferences = results[1] as List<PaymentPreferenceEntity>;
         _isCountryEligible = results[2] as bool;
-        _diamondConvertRate = results[3] as DiamondConvertRateEntity;
+        _diamondConvertRate = results[3] as DiamondConvertRateEntity?;
         _monetizationAccounts = results[4] as List<MonetizationAccountModel>;
         _isLoadingStatus = false;
       });
@@ -183,6 +178,14 @@ class _MonetizationWithdrawalPageState
         _isLoadingStatus = false;
         _hasError = true;
       });
+    }
+  }
+
+  Future<DiamondConvertRateEntity?> _loadDiamondConvertRate() async {
+    try {
+      return await Modular.get<GetDiamondConvertRateUseCase>().call(NoParms());
+    } catch (_) {
+      return null;
     }
   }
 
@@ -295,8 +298,9 @@ class _MonetizationWithdrawalPageState
 
   Future<void> _showConvertDiamondsDialog() async {
     final available = _availableDiamonds;
-    final controller = TextEditingController();
-    final amount = await showDialog<double>(
+    if (available == null || available <= 0) return;
+
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
@@ -313,58 +317,24 @@ class _MonetizationWithdrawalPageState
               ),
               style: const TextStyle(fontSize: 12, color: Colors.black54),
             ),
-            const SizedBox(height: 4),
-            if (available != null)
-              Text(
-                LocaleKeys.wallet_module_monetization_page_convert_available
-                    .tr(namedArgs: {'amount': _formatAmount(available)}),
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                hintText: LocaleKeys
-                    .wallet_module_monetization_page_convert_hint
-                    .tr(),
-                border: const OutlineInputBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
-                  borderSide: BorderSide(color: Colors.black26, width: 1),
-                ),
-                focusedBorder: const OutlineInputBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
-                  borderSide: BorderSide(color: Colors.black26, width: 1),
-                ),
-                isDense: true,
-              ),
+            const SizedBox(height: 8),
+            Text(
+              LocaleKeys.wallet_module_monetization_page_convert_available
+                  .tr(namedArgs: {'amount': _formatAmount(available)}),
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
             ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(
               LocaleKeys.wallet_module_common_cancel.tr(),
               style: const TextStyle(color: Colors.black),
             ),
           ),
           ElevatedButton(
-            onPressed: () {
-              final value =
-                  double.tryParse(controller.text.trim().replaceAll(',', '.'));
-              if (value == null || value <= 0) {
-                UiAlertHelpers.showErrorToast(
-                  LocaleKeys
-                      .wallet_module_monetization_page_convert_invalid_amount
-                      .tr(),
-                );
-                return;
-              }
-              Navigator.pop(dialogContext, value);
-            },
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(
               LocaleKeys.wallet_module_common_validate.tr(),
               style: const TextStyle(color: Colors.black),
@@ -373,17 +343,29 @@ class _MonetizationWithdrawalPageState
         ],
       ),
     );
-    if (amount == null) return;
-    await _convertDiamonds(amount);
+    if (confirmed != true) return;
+    await _convertDiamonds();
   }
 
-  Future<void> _convertDiamonds(double amount) async {
+  Future<void> _convertDiamonds() async {
     try {
+      final quote =
+          await Modular.get<GetDiamondConvertRateUseCase>().call(NoParms());
+      final expectedValue = quote.totalValueRaw;
+      if (expectedValue == null || expectedValue.isEmpty) {
+        throw const FormatException('Missing diamond conversion quote');
+      }
+
       await Modular.get<ConvertDiamondsUseCase>().call(
-        ConvertDiamondsParams(amount),
+        ConvertDiamondsParams(
+          expectedValue: expectedValue,
+          clientReference: 'diamond-${DateTime.now().microsecondsSinceEpoch}',
+        ),
       );
       if (!mounted) return;
       await Modular.get<UserBalanceCubit>().fetchUserBalance();
+      if (!mounted) return;
+      await _loadStatus();
       if (!mounted) return;
       UiAlertHelpers.showSuccessToast(
         LocaleKeys.wallet_module_monetization_page_convert_success.tr(),
@@ -440,11 +422,6 @@ class _MonetizationWithdrawalPageState
     final raw = pref.detailPhone ?? pref.detailIban ?? '';
     if (raw.length <= 2) return '.xxxxxxx$raw';
     return '.xxxxxxx${raw.substring(raw.length - 2)}';
-  }
-
-  String _maskFiscalId(String raw) {
-    if (raw.length <= 4) return raw;
-    return '.xxxxxxx${raw.substring(raw.length - 4)}';
   }
 
   @override
@@ -734,7 +711,7 @@ class _MonetizationWithdrawalPageState
                 ),
               ),
             ),
-            if (!kycOk && !isRestricted) ...[
+            if (!isRestricted) ...[
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
@@ -880,7 +857,7 @@ class _MonetizationWithdrawalPageState
               .wallet_module_monetization_page_tax_id_saved_description
               .tr(
             namedArgs: {
-              'account': _maskFiscalId(taxIdAccount.fiscalIdNumber),
+              'account': taxIdAccount.numberMasked,
             },
           ),
           onTap: _onAddTaxId,

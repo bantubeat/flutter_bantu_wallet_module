@@ -10,7 +10,8 @@ abstract class PublicRepository {
   Future<List<EligibleCountry>?> checkMonetizationEligibleCountries([
     String? countryCode,
   ]);
+  Future<List<String>> getMonetisationCountries({required String tool});
   Future<CurrencyRatesEntity> getBzcCurrencyRates();
-  Future<TokenPriceEntity> getTokenPacks();
+  Future<TokenPriceEntity> getTokenPacks({required String countryCode});
   Future<DiamondConvertRateEntity> getDiamondConvertRate();
 }

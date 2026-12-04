@@ -1,7 +1,9 @@
 enum EPaymentMethod {
   flutterwave('Flutterwave'),
   stripe('Stripe'),
-  paypal('Paypal');
+  paypal('Paypal'),
+  googlePay('Google Pay'),
+  applePay('Apple Pay');
 
   final String value;
   const EPaymentMethod(this.value);

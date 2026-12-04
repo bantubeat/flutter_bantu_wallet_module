@@ -9,12 +9,27 @@ class KycSessionModel extends KycSessionEntity {
   });
 
   factory KycSessionModel.fromJson(Map<String, dynamic> json) {
-    final kyc = (json['kyc'] as Map?) ?? const {};
+    final session = (json['kyc_session'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final kyc = (json['kyc'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+
+    final verificationUrl =
+        (session['url'] ?? json['verification_url']) as String? ?? '';
+    final rawStatus = (kyc['status'] ?? session['didit_status']) as String?;
+    final normalizedStatus = rawStatus?.toLowerCase();
+    final status = normalizedStatus == null ||
+            normalizedStatus == 'none' ||
+            normalizedStatus == 'not started'
+        ? 'pending'
+        : rawStatus;
+
     return KycSessionModel(
-      uuid: kyc['uuid'] as String?,
-      diditSessionId: kyc['didit_session_id'] as String?,
-      status: kyc['status'] as String?,
-      verificationUrl: json['verification_url'] as String? ?? '',
+      uuid: (session['uuid'] ?? kyc['uuid']) as String?,
+      diditSessionId:
+          (session['didit_session_id'] ?? kyc['didit_session_id']) as String?,
+      status: status,
+      verificationUrl: verificationUrl,
     );
   }
 

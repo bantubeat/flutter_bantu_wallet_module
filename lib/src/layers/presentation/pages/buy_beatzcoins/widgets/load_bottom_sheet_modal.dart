@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter_bantu_wallet_module/flutter_bantu_wallet_module.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/localization/string_translate_extension.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/entities/user_balance_entity.dart';
+import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/bzc_exchange/get_bzc_purchase_quote_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/bzc_exchange/purchase_token_pack_use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/use_cases/bzc_exchange/get_bzc_currency_converter_use_case.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,6 +13,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../../core/network/my_http/my_http.dart';
 import '../../../../../core/use_cases/use_case.dart';
+import '../../../../domain/entities/bzc_purchase_quote_entity.dart';
 import '../../../../domain/entities/token_price_entity.dart';
 import '../../../../domain/entities/exchange_transaction_entity.dart';
 import '../../../../../core/generated/locale_keys.g.dart';
@@ -65,6 +69,8 @@ class _LoadBottomSheetModalState extends State<LoadBottomSheetModal> {
   final userBalanceCubit = Modular.get<UserBalanceCubit>();
 
   BzcCurrencyConverter? _bzcCurrencyConverter;
+  BzcPurchaseQuoteEntity? _quote;
+  String? _clientReference;
 
   bool isProcessing = false;
 
@@ -79,6 +85,7 @@ class _LoadBottomSheetModalState extends State<LoadBottomSheetModal> {
     Modular.get<GetBzcCurrencyConverterUseCase>()
         .call(NoParms())
         .then((converter) => setState(() => _bzcCurrencyConverter = converter));
+    _loadQuote();
   }
 
   double get bzcQuantity {
@@ -86,9 +93,31 @@ class _LoadBottomSheetModalState extends State<LoadBottomSheetModal> {
   }
 
   double? get fiatAmount {
+    final quote = _quote;
+    if (quote != null) return quote.totalTtc;
     final pack = widget.bzcExchangePack;
     if (pack != null) return pack.price;
     return widget.bzcQuantity * widget.tokenPrice.unitPrice;
+  }
+
+  Future<BzcPurchaseQuoteEntity?> _fetchQuote() async {
+    try {
+      return await Modular.get<GetBzcPurchaseQuoteUseCase>()
+          .call(bzcQuantity.toInt());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadQuote() async {
+    final quote = await _fetchQuote();
+    if (!mounted || quote == null) return;
+    setState(() => _quote = quote);
+  }
+
+  String _createClientReference() {
+    final suffix = Random.secure().nextInt(0x7fffffff);
+    return 'bzc-${DateTime.now().microsecondsSinceEpoch}-$suffix';
   }
 
   /// Montant réellement payé, dans la devise de l'utilisateur.
@@ -119,8 +148,24 @@ class _LoadBottomSheetModalState extends State<LoadBottomSheetModal> {
 
     try {
       setState(() => isProcessing = true);
-      final res = await Modular.get<PurchaseTokenPackUseCase>()
-          .call((tokenCount: bzcQuantity));
+      final quote = _quote ?? await _fetchQuote();
+      if (quote == null) {
+        UiAlertHelpers.showErrorToast(
+          LocaleKeys.wallet_module_common_an_error_occur.tr(
+            namedArgs: {'message': 'Impossible de récupérer le devis BZC.'},
+          ),
+        );
+        return;
+      }
+      _quote = quote;
+      final clientReference = _clientReference ??= _createClientReference();
+      final res = await Modular.get<PurchaseTokenPackUseCase>().call(
+        (
+          tokenCount: bzcQuantity,
+          expectedTotalTtc: quote.totalTtcRaw,
+          clientReference: clientReference,
+        ),
+      );
       debugPrint(res.toString());
       userBalanceCubit.fetchUserBalance();
 
@@ -208,7 +253,15 @@ class _LoadBottomSheetModalState extends State<LoadBottomSheetModal> {
       final statusCode = (e is MyHttpException) ? e.statusCode : 0;
       var message = (e is MyHttpException) ? e.message : null;
 
-      if (statusCode == 406) {
+      if (statusCode == 409) {
+        _clientReference = null;
+        _quote = null;
+        _loadQuote();
+      }
+
+      if (statusCode == 406 ||
+          (statusCode == 422 &&
+              (message?.contains('insufficient_funds') ?? false))) {
         message = LocaleKeys.wallet_module_common_insufficient_funds.tr();
       }
 

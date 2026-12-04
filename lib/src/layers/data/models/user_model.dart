@@ -43,35 +43,50 @@ class UserModel extends UserEntity {
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final prenom = (json['prenom'] ?? json['first_name']) as String?;
+    final nom = (json['nom'] ?? json['last_name']) as String?;
+    final noms = (json['noms'] ??
+            json['name'] ??
+            [prenom, nom]
+                .whereType<String>()
+                .where((e) => e.isNotEmpty)
+                .join(' '))
+        .toString();
+    final proProfile = json['pro_profile'];
+    final zoneJson = json['monetary_zone'] ?? json['zone'];
+
     return UserModel(
-      id: json['id'],
-      uuid: json['uuid'],
-      nom: json['nom'],
-      prenom: json['prenom'],
-      email: json['email'],
-      pays: json['pays'],
-      username: json['username'],
-      slug: json['slug'],
-      telephone: json['telephone'],
-      city: json['city'],
+      id: json['id'] ?? 0,
+      uuid: json['uuid'] ?? '',
+      nom: nom ?? '',
+      prenom: prenom ?? '',
+      email: json['email'] ?? '',
+      pays: json['pays'] ?? json['country_iso2'] ?? '',
+      username: json['username'] ?? '',
+      slug: json['slug'] ?? '',
+      telephone: json['telephone'] ?? json['phone_number'],
+      city: json['city'] ?? json['city_name'],
       whatsapp: json['whatsapp'],
       postalCode: json['postal_code'],
       neighborhood: json['neighborhood'],
       street: json['street'],
-      birthyear: json['birthyear'],
-      gender: json['gender'],
-      noms: json['noms'],
-      photoUrl: json['photo_url'],
+      birthyear: json['birthyear'] ?? json['birth_year'] ?? 0,
+      gender:
+          json['gender'] ?? (proProfile is Map ? proProfile['gender'] : null),
+      noms: noms,
+      photoUrl: json['photo_url'] ?? json['picture_url'] ?? json['picture'],
       profilBannerUrl: json['profil_banner_url'],
       createdAt: DateTime.tryParse(json['created_at'] ?? ''),
       updatedAt: DateTime.tryParse(json['updated_at'] ?? ''),
-      monetaryZone: json['monetary_zone'] != null
-          ? MonetaryZone.fromJson(json['monetary_zone'])
+      monetaryZone: zoneJson is Map
+          ? MonetaryZone.fromJson(Map<String, dynamic>.from(zoneJson))
           : null,
       image: json['image'],
-      status: json['status'],
-      emailVerifiedAt:
-          DateTime.tryParse(json['email_verified_at'] ?? ''),
+      status: json['status'] ??
+          (json['is_blocked_user'] is bool
+              ? !(json['is_blocked_user'] as bool)
+              : null),
+      emailVerifiedAt: DateTime.tryParse(json['email_verified_at'] ?? ''),
       certifiedAt: DateTime.tryParse(json['certified_at'] ?? ''),
       deletedAt: DateTime.tryParse(json['deleted_at'] ?? ''),
       lawManagementCompany: json['law_management_company'],

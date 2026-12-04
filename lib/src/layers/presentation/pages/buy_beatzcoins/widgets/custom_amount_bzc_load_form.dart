@@ -2,8 +2,12 @@ part of '../buy_beatzcoins_page.dart';
 
 class _CustomAmountBzcLoadForm extends StatefulWidget {
   final bool isAfrican;
+  final String countryCode;
 
-  const _CustomAmountBzcLoadForm({required this.isAfrican});
+  const _CustomAmountBzcLoadForm({
+    required this.isAfrican,
+    required this.countryCode,
+  });
 
   @override
   State<StatefulWidget> createState() => _CustomAmountBzcLoadFormState();
@@ -23,9 +27,26 @@ class _CustomAmountBzcLoadFormState extends State<_CustomAmountBzcLoadForm> {
   void initState() {
     super.initState();
     bzcTextCtrl.addListener(_performCalculation);
-    Modular.get<GetTokenPricesUseCase>()
-        .call(NoParms())
-        .then((tokenPrice) => setState(() => _tokenPrice = tokenPrice));
+    _loadTokenPrice();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CustomAmountBzcLoadForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.countryCode != widget.countryCode) {
+      _loadTokenPrice();
+    }
+  }
+
+  Future<void> _loadTokenPrice() async {
+    try {
+      final tokenPrice =
+          await Modular.get<GetTokenPricesUseCase>().call(widget.countryCode);
+      if (!mounted) return;
+      setState(() => _tokenPrice = tokenPrice);
+    } catch (_) {
+      return;
+    }
   }
 
   void _performCalculation() {

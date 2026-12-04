@@ -38,8 +38,13 @@ class PublicRepositoryImpl implements PublicRepository {
   }
 
   @override
-  Future<TokenPriceEntity> getTokenPacks() {
-    return _bantubeatApiDataSource.get$tokenPacks();
+  Future<List<String>> getMonetisationCountries({required String tool}) {
+    return _bantubeatApiDataSource.get$financeMonetisationCountries(tool);
+  }
+
+  @override
+  Future<TokenPriceEntity> getTokenPacks({required String countryCode}) {
+    return _bantubeatApiDataSource.get$publicTokenPrices(countryCode);
   }
 
   @override

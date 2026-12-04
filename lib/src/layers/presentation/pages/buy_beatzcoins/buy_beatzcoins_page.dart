@@ -1,5 +1,4 @@
 import 'package:flutter_bantu_wallet_module/flutter_bantu_wallet_module.dart';
-import 'package:flutter_bantu_wallet_module/src/core/use_cases/use_case.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/localization/string_translate_extension.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -53,6 +52,7 @@ class BuyBeatzcoinsPage extends StatelessWidget {
           selector: (snap) => snap.data,
           builder: (context, user) {
             final isAfrican = user?.isAfrican ?? false;
+            final countryCode = user?.pays ?? 'CM';
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(
@@ -304,8 +304,8 @@ class BuyBeatzcoinsPage extends StatelessWidget {
 
                   // Grille des packs BZC (prix dans la zone monétaire de l'utilisateur)
                   FutureBuilder<TokenPriceEntity>(
-                    future: Modular.get<GetTokenPricesUseCase>()
-                        .call(NoParms()),
+                    future:
+                        Modular.get<GetTokenPricesUseCase>().call(countryCode),
                     builder: (context, snap) {
                       if (snap.connectionState == ConnectionState.waiting) {
                         return const SizedBox(
@@ -343,7 +343,10 @@ class BuyBeatzcoinsPage extends StatelessWidget {
                   ),
 
                   const SizedBox(height: 20),
-                  _CustomAmountBzcLoadForm(isAfrican: isAfrican),
+                  _CustomAmountBzcLoadForm(
+                    isAfrican: isAfrican,
+                    countryCode: countryCode,
+                  ),
 
                   const SizedBox(height: 24),
                 ],

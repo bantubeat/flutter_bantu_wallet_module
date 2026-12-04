@@ -187,6 +187,8 @@ class DepositPage extends StatelessWidget {
                         width: double.infinity,
                         child: ActionButton(
                           backgroundColor: Colors.black,
+                          enabled: !ctrl.isProcessing,
+                          isLoading: ctrl.isProcessing,
                           onPressed: ctrl.onContinue,
                           text: LocaleKeys
                               .wallet_module_deposit_page_continue_payment

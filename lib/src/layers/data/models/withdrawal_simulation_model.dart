@@ -162,4 +162,47 @@ class WithdrawalSimulationModel extends WithdrawalSimulationEntity {
           : null,
     );
   }
+
+  factory WithdrawalSimulationModel.fromFinanceQuote(
+    dynamic data, {
+    required num amount,
+    required String payoutAccount,
+  }) {
+    final raw = data is Map
+        ? (data['quote'] is Map ? data['quote'] : data) as Map<String, dynamic>
+        : <String, dynamic>{};
+    num parse(String key) => num.tryParse(raw[key]?.toString() ?? '') ?? 0;
+    final method = raw['method']?.toString() ?? '';
+    final fee = parse('fee');
+    final tax = parse('tax');
+    final operatorFee = parse('operator_fee');
+
+    return WithdrawalSimulationModel(
+      paymentReference: 'WD-${DateTime.now().microsecondsSinceEpoch}',
+      status: 'pending',
+      payoutType: method,
+      countryCode: raw['country']?.toString() ?? '',
+      paymentPreference: SimulationPaymentPreferenceModel(
+        uuid: payoutAccount,
+        accountType: method,
+        details: SimulationPaymentPreferenceDetailModel(
+          uuid: payoutAccount,
+          userId: 0,
+          detailName: '',
+          accountType: method,
+        ),
+      ),
+      calculation: WithdrawalCalculationModel(
+        grossAmount: parse('amount') == 0 ? amount : parse('amount'),
+        feePlatformPct: parse('fee_pct'),
+        feePlatform: fee,
+        feeOperatorPct: parse('operator_fee_pct'),
+        feeOperator: operatorFee,
+        taxPct: parse('tax_pct'),
+        tax: tax,
+        totalFees: fee + tax + operatorFee,
+        netAmount: parse('net'),
+      ),
+    );
+  }
 }

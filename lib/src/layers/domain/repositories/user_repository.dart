@@ -5,13 +5,9 @@ import '../entities/kyc_session_entity.dart';
 import '../entities/profile_completion_entity.dart';
 import '../entities/user_entity.dart';
 import '../value_objects/requests/personal_infos_input.dart';
-import '../value_objects/requests/update_user_profile_input.dart';
 
 abstract class UserRepository {
   Future<UserEntity> getCurrentUser();
-
-  /// Updates the current user's profile.
-  Future<void> updateUserProfile(UpdateUserProfileInput input);
 
   /// Saves the current user's personal informations.
   Future<void> savePersonalInfos(PersonalInfosInput input);
@@ -22,8 +18,6 @@ abstract class UserRepository {
   Future<EKycStatus> getKycStatus();
 
   Future<KycSessionEntity> startKycSession({required bool isCompany});
-
-  Future<void> deleteKyc();
 
   Future<void> generateMailOtp();
 
@@ -41,6 +35,6 @@ abstract class UserRepository {
     required String documentUrl,
   });
 
-  /// Returns the current user's monetization accounts (empty if none).
+  /// Returns the current user's payout accounts (empty if none).
   Future<List<MonetizationAccountModel>> getMonetizationAccounts();
 }

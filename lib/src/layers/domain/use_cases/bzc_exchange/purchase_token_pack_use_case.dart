@@ -11,10 +11,16 @@ class PurchaseTokenPackUseCase
 
   @override
   Future<ExchangeTransactionEntity> call(params) {
-    return _repository.purchaseTokenPack(tokenCount: params.tokenCount);
+    return _repository.purchaseTokenPack(
+      tokenCount: params.tokenCount,
+      expectedTotalTtc: params.expectedTotalTtc,
+      clientReference: params.clientReference,
+    );
   }
 }
 
 typedef _Param = ({
   double tokenCount,
+  String expectedTotalTtc,
+  String clientReference,
 });

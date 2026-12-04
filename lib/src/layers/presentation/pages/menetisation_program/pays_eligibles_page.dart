@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_bantu_wallet_module/src/core/generated/locale_keys.g.dart';
-import 'package:flutter_bantu_wallet_module/src/layers/data/models/eligible_country.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/domain/repositories/public_repository.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/localization/country_localization.dart';
 import 'package:flutter_bantu_wallet_module/src/layers/presentation/localization/string_translate_extension.dart';
@@ -17,10 +16,12 @@ class PaysEligiblesPage extends StatefulWidget {
 }
 
 class _PaysEligiblesPageState extends State<PaysEligiblesPage> {
+  static const _tool = 'gift';
+
   final _searchController = TextEditingController();
 
-  List<EligibleCountry> _countries = [];
-  List<EligibleCountry> _filtered = [];
+  List<String> _countries = [];
+  List<String> _filtered = [];
   bool _isLoading = true;
   bool _hasError = false;
 
@@ -38,10 +39,10 @@ class _PaysEligiblesPageState extends State<PaysEligiblesPage> {
     });
     try {
       final countries = await Modular.get<PublicRepository>()
-          .checkMonetizationEligibleCountries();
+          .getMonetisationCountries(tool: _tool);
       if (!mounted) return;
       setState(() {
-        _countries = countries ?? [];
+        _countries = countries;
         _filtered = _countries;
         _isLoading = false;
       });
@@ -66,11 +67,11 @@ class _PaysEligiblesPageState extends State<PaysEligiblesPage> {
   }
 
   /// Recherche sur le code ISO, le nom affiché (traduit) et le nom anglais.
-  bool _matches(EligibleCountry country, String query) {
+  bool _matches(String countryCode, String query) {
     final terms = <String>[
-      country.countryCode,
-      defaultCountryName(country.countryCode),
-      localizedCountryName(context, country.countryCode, fallback: ''),
+      countryCode,
+      defaultCountryName(countryCode),
+      localizedCountryName(context, countryCode, fallback: ''),
     ];
     return terms.any((term) => term.toLowerCase().contains(query));
   }
@@ -197,7 +198,7 @@ class _PaysEligiblesPageState extends State<PaysEligiblesPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                localizedCountryName(context, country.countryCode),
+                localizedCountryName(context, country),
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,

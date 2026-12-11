@@ -52,7 +52,6 @@ enum _MonetizationState {
   countryRestricted,
   kycRequired,
   taxIdRequired,
-  taxIdPending,
   eligible
 }
 
@@ -219,10 +218,8 @@ class _MonetizationWithdrawalPageState
       return _MonetizationState.countryRestricted;
     }
     if (_kycStatus != EKycStatus.success) return _MonetizationState.kycRequired;
-    if (_hasTaxId) return _MonetizationState.eligible;
-    // Data submitted but not approved yet -> pending review.
     if (_monetizationAccounts?.isNotEmpty ?? false) {
-      return _MonetizationState.taxIdPending;
+      return _MonetizationState.eligible;
     }
     return _MonetizationState.taxIdRequired;
   }

@@ -70,19 +70,19 @@ mixin PayWithBantubeat {
       final openedInBrowser =
           uri != null && await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
       if (openedInBrowser) {
-        await _refreshBalance();
-        return;
-      }
-      if (!context.mounted) return;
-      finished = await Navigator.of(context).push<bool>(
-            MaterialPageRoute<bool>(
-              builder: (_) => PaymentWebView(
-                paymentUrl: paymentUrl,
-                depositUuid: createdDeposit.deposit.uuid,
+        finished = true;
+      } else {
+        if (!context.mounted) return;
+        finished = await Navigator.of(context).push<bool>(
+              MaterialPageRoute<bool>(
+                builder: (_) => PaymentWebView(
+                  paymentUrl: paymentUrl,
+                  depositUuid: createdDeposit.deposit.uuid,
+                ),
               ),
-            ),
-          ) ??
-          false;
+            ) ??
+            false;
+      }
     }
 
     await _refreshBalance();

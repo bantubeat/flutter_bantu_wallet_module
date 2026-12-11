@@ -105,6 +105,8 @@ class _EditPaymentAccountScreenState extends State<EditPaymentAccountScreen> {
   CountryCode? _country;
   List<PayoutOperatorEntity> _operators = [];
   PayoutOperatorEntity? _selectedOperator;
+  PayoutMethodEntity? _mobileMoneyMethod;
+  bool _mobileMoneyAvailable = false;
   bool _loading = true;
   bool _submitting = false;
 
@@ -208,23 +210,32 @@ class _EditPaymentAccountScreenState extends State<EditPaymentAccountScreen> {
   }
 
   Future<void> _loadOperators([String? operatorName]) async {
-    if (_isMobileMoney) {
-      try {
-        final payoutMethods =
-            await Modular.get<GetPayoutMethodsUseCase>().call(NoParms());
-        _operators = payoutMethods.mobileMoneyOperators;
-        if (operatorName != null) {
-          for (final op in _operators) {
-            if (op.name.toLowerCase() == operatorName.toLowerCase()) {
-              _selectedOperator = op;
-              break;
-            }
+    try {
+      final payoutMethods = await Modular.get<GetPayoutMethodsUseCase>()
+          .call(countryCode: _country?.code);
+      _operators = payoutMethods.mobileMoneyOperators;
+      _mobileMoneyMethod = payoutMethods.mobileMoneyMethod;
+      _mobileMoneyAvailable = payoutMethods.hasMobileMoney;
+      if (operatorName != null) {
+        for (final op in _operators) {
+          if (op.name.toLowerCase() == operatorName.toLowerCase()) {
+            _selectedOperator = op;
+            break;
           }
         }
-      } catch (err) {
-        debugPrint('[EditPaymentAccountScreen] payout methods error: $err');
-        _operators = [];
       }
+      if (_isMobileMoney && !_mobileMoneyAvailable) {
+        _type = EAccountType.bankTransfer;
+        _selectedOperator = null;
+        UiAlertHelpers.showErrorToast(
+          "Aucun opérateur mobile money n'est disponible dans votre pays. Choisissez le règlement bancaire.",
+        );
+      }
+    } catch (err) {
+      debugPrint('[EditPaymentAccountScreen] payout methods error: $err');
+      _operators = [];
+      _mobileMoneyMethod = null;
+      _mobileMoneyAvailable = false;
     }
     if (!mounted) return;
     setState(() => _loading = false);
@@ -333,7 +344,7 @@ class _EditPaymentAccountScreenState extends State<EditPaymentAccountScreen> {
     if (_isMobileMoney) {
       return PaymentAccountFormDataType.mobilePayment(
         paymentCountry: _country!,
-        mobileOperator: _selectedOperator!.name,
+        mobileOperator: _selectedOperator!.code,
         mobileAccountNumber: _fullPhoneNumber,
         otherDocument: _documentXFile,
         accountHolder: accountHolder,
@@ -664,12 +675,30 @@ class _EditPaymentAccountScreenState extends State<EditPaymentAccountScreen> {
               controller: _phoneController,
               keyboardType: TextInputType.phone,
               style: _fieldValue,
-              validator: (v) => _requiredValidator(v, 2),
+              validator: (v) {
+                final required = _requiredValidator(v, 2);
+                if (required != null) return required;
+                final pattern = _mobileMoneyMethod?.numberPattern;
+                if (pattern == null || pattern.isEmpty) return null;
+                final full = '${(_country?.dialCode ?? '')}${_phoneController.text.trim()}';
+                if (!RegExp(pattern).hasMatch(full)) {
+                  final fmt = _mobileMoneyMethod?.numberFormat;
+                  return (fmt != null && fmt.isNotEmpty)
+                      ? 'Format attendu: $fmt'
+                      : 'Numéro invalide';
+                }
+                return null;
+              },
               decoration: InputDecoration(
-                hintText: LocaleKeys
-                    .wallet_module_payment_account_update_phone_hint
-                    .tr(),
+                hintText: (_mobileMoneyMethod?.numberFormat?.isNotEmpty ?? false)
+                    ? _mobileMoneyMethod!.numberFormat!
+                    : LocaleKeys
+                        .wallet_module_payment_account_update_phone_hint
+                        .tr(),
                 hintStyle: _fieldHint,
+                helperText: (_mobileMoneyMethod?.numberFormat?.isNotEmpty ?? false)
+                    ? 'Format: ${_mobileMoneyMethod!.numberFormat}'
+                    : null,
                 filled: true,
                 fillColor: _fieldFillDisabled,
                 contentPadding:

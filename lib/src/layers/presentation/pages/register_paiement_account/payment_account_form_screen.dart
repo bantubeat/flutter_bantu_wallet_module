@@ -99,7 +99,10 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
 
   CountryCode? _country;
   List<PayoutOperatorEntity> _operators = [];
+  List<PayoutBankEntity> _banks = [];
   PayoutOperatorEntity? _selectedOperator;
+  PayoutMethodEntity? _mobileMoneyMethod;
+  bool _mobileMoneyAvailable = false;
   bool _loadingCountry = true;
 
   final _phoneController = TextEditingController();
@@ -134,32 +137,37 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.type != null) {
-      _type = widget.type;
-      _prefill();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _validateWhatsAppWarning().then((_) => _loadCountryAndOperators());
-      });
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _promptTypeChoice());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
-  Future<void> _promptTypeChoice() async {
-    final chosen = await AddPaymentAccountScreen.show(context);
-    if (!mounted) return;
-    if (chosen == null) {
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() {
-      _type = chosen;
-      _loadingCountry = true;
-    });
-    _prefill();
-    await _validateWhatsAppWarning();
-    if (!mounted) return;
+  Future<void> _bootstrap() async {
     await _loadCountryAndOperators();
+    if (!mounted) return;
+    if (widget.type != null) {
+      _type = widget.type;
+    } else {
+      final chosen = await AddPaymentAccountScreen.show(
+        context,
+        mobileMoneyAvailable: _mobileMoneyAvailable,
+      );
+      if (!mounted) return;
+      if (chosen == null) {
+        Navigator.of(context).pop();
+        return;
+      }
+      _type = chosen;
+    }
+    _prefill();
+    if (_type == EAccountType.mobile && !_mobileMoneyAvailable) {
+      _type = EAccountType.bankTransfer;
+      UiAlertHelpers.showErrorToast(
+        "Aucun opérateur mobile money n'est disponible dans votre pays. Choisissez le règlement bancaire.",
+      );
+    } else {
+      await _validateWhatsAppWarning();
+    }
+    if (!mounted) return;
+    setState(() => _loadingCountry = false);
   }
 
   void _prefill() {
@@ -181,18 +189,38 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
     } catch (_) {
       _country = CountryCode.fromCountryCode('CM');
     }
-    if (_isMobileMoney) {
-      try {
-        final payoutMethods =
-            await Modular.get<GetPayoutMethodsUseCase>().call(NoParms());
-        _operators = payoutMethods.mobileMoneyOperators;
-      } catch (err) {
-        debugPrint('[PaymentAccountFormScreen] payout methods error: $err');
-        _operators = [];
-      }
-    }
+    await _refreshPayoutOptions();
     if (!mounted) return;
     setState(() => _loadingCountry = false);
+  }
+
+  Future<void> _refreshPayoutOptions() async {
+    final countryCode = _country?.code;
+    try {
+      final payoutMethods = await Modular.get<GetPayoutMethodsUseCase>()
+          .call(countryCode: countryCode);
+      _mobileMoneyMethod = payoutMethods.mobileMoneyMethod;
+      _mobileMoneyAvailable = payoutMethods.hasMobileMoney;
+      _operators = payoutMethods.mobileMoneyOperators;
+      _banks = payoutMethods.banks;
+    } catch (err) {
+      debugPrint('[PaymentAccountFormScreen] payout methods error: $err');
+      _mobileMoneyMethod = null;
+      _mobileMoneyAvailable = false;
+      _operators = [];
+      _banks = [];
+    }
+
+    if (_type == EAccountType.mobile && !_mobileMoneyAvailable) {
+      _type = EAccountType.bankTransfer;
+      _selectedOperator = null;
+      _phoneController.clear();
+      if (mounted) {
+        UiAlertHelpers.showErrorToast(
+          "Aucun opérateur mobile money n'est disponible dans votre pays. Choisissez le règlement bancaire.",
+        );
+      }
+    }
   }
 
   ({String firstName, String lastName}) _splitFullName(String fullName) {
@@ -258,7 +286,7 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
     if (_isMobileMoney) {
       return PaymentAccountFormDataType.mobilePayment(
         paymentCountry: _country!,
-        mobileOperator: _selectedOperator!.name,
+        mobileOperator: _selectedOperator!.code,
         mobileAccountNumber: _fullPhoneNumber,
         otherDocument: _documentXFile,
         accountHolder: accountHolder,
@@ -546,6 +574,7 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
   }
 
   List<Widget> _mobileMoneyFields(BuildContext context) {
+    final numberFormat = _mobileMoneyMethod?.numberFormat;
     return [
       _PremiumLockedField(
         label: LocaleKeys.wallet_module_common_country.tr(),
@@ -607,12 +636,29 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
               controller: _phoneController,
               keyboardType: TextInputType.phone,
               style: _fieldValue,
-              validator: (v) => _requiredValidator(v, 2),
+              validator: (v) {
+                final required = _requiredValidator(v, 2);
+                if (required != null) return required;
+                final pattern = _mobileMoneyMethod?.numberPattern;
+                if (pattern == null || pattern.isEmpty) return null;
+                final full = _fullPhoneNumber;
+                if (!RegExp(pattern).hasMatch(full)) {
+                  return numberFormat != null && numberFormat.isNotEmpty
+                      ? 'Format attendu: $numberFormat'
+                      : 'Numéro invalide';
+                }
+                return null;
+              },
               decoration: InputDecoration(
-                hintText: LocaleKeys
-                    .wallet_module_payment_account_update_phone_hint
-                    .tr(),
+                hintText: (numberFormat != null && numberFormat.isNotEmpty)
+                    ? numberFormat
+                    : LocaleKeys
+                        .wallet_module_payment_account_update_phone_hint
+                        .tr(),
                 hintStyle: _fieldHint,
+                helperText: (numberFormat != null && numberFormat.isNotEmpty)
+                    ? 'Format: $numberFormat'
+                    : null,
                 filled: true,
                 fillColor: _fieldFill,
                 contentPadding:
@@ -648,12 +694,55 @@ class _PaymentAccountFormScreenState extends State<PaymentAccountFormScreen> {
           hint: LocaleKeys.wallet_module_common_iban.tr(),
           validator: _requiredValidator,
         ),
-        _PremiumTextField(
-          label: LocaleKeys.wallet_module_payment_account_bank_name.tr(),
-          controller: _bankNameController,
-          hint: LocaleKeys.wallet_module_payment_account_bank_name_hint.tr(),
-          validator: _requiredValidator,
+        Text(
+          LocaleKeys.wallet_module_payment_account_bank_name.tr(),
+          style: _fieldLabel,
         ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _bankNameController,
+          validator: _requiredValidator,
+          style: _fieldValue,
+          decoration: InputDecoration(
+            hintText:
+                LocaleKeys.wallet_module_payment_account_bank_name_hint.tr(),
+            hintStyle: _fieldHint,
+            filled: true,
+            fillColor: _fieldFill,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: _primaryButton, width: 1.5),
+            ),
+          ),
+        ),
+        if (_banks.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _banks
+                  .take(6)
+                  .map(
+                    (b) => ActionChip(
+                      label: Text(b.name),
+                      onPressed: () => setState(() => _bankNameController.text = b.name),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        const SizedBox(height: 14),
         _PremiumTextField(
           label: LocaleKeys.wallet_module_payment_account_swift_code.tr(),
           controller: _swiftController,

@@ -314,9 +314,16 @@ final class BantubeatApiDataSource {
     );
   }
 
-  Future<PayoutMethodsResultModel> get$financePayoutOptions() async {
-    final data =
-        await _authClient.get('/finance/payout-options').then((r) => r.data);
+  Future<PayoutMethodsResultModel> get$financePayoutOptions({
+    String? countryCode,
+  }) async {
+    final code = countryCode?.trim();
+    final query = (code != null && code.isNotEmpty)
+        ? '?country=${Uri.encodeComponent(code.toUpperCase())}'
+        : '';
+    final data = await _authClient
+        .get('/finance/payout-options$query')
+        .then((r) => r.data);
     final json = data is Map
         ? (data['options'] is Map ? data['options'] : data)
         : <String, dynamic>{};

@@ -56,7 +56,7 @@ abstract class BalanceRepository {
     required String clientReference,
   });
 
-  Future<PayoutMethodsResultEntity> getPayoutMethods();
+  Future<PayoutMethodsResultEntity> getPayoutMethods({String? countryCode});
 
   Future<WithdrawalSimulationEntity> simulateWithdrawal({
     required num amount,

@@ -126,8 +126,8 @@ class BalanceRepositoryImpl implements BalanceRepository {
   }
 
   @override
-  Future<PayoutMethodsResultEntity> getPayoutMethods() {
-    return _apiDataSource.get$financePayoutOptions();
+  Future<PayoutMethodsResultEntity> getPayoutMethods({String? countryCode}) {
+    return _apiDataSource.get$financePayoutOptions(countryCode: countryCode);
   }
 
   @override

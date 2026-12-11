@@ -91,7 +91,7 @@ class _PaymentWebViewState extends State<PaymentWebView> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel(
         'WalletClose',
-        onMessageReceived: (_) => _closeWith(false),
+        onMessageReceived: (_) => _closeWith(true),
       )
       ..setNavigationDelegate(
         NavigationDelegate(
@@ -159,6 +159,7 @@ class _PaymentWebViewState extends State<PaymentWebView> {
                 if (text === 'fermer' ||
                     text === 'close' ||
                     text === 'done' ||
+                    text === 'ok' ||
                     text === 'terminer' ||
                     text === 'terminé') {
                   notify();

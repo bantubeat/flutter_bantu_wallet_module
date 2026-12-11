@@ -10,19 +10,38 @@ class PayoutOperatorEntity extends Equatable {
   List<Object?> get props => [name, code];
 }
 
+class PayoutBankEntity extends Equatable {
+  final String name;
+  final String code;
+
+  const PayoutBankEntity({required this.name, required this.code});
+
+  @override
+  List<Object?> get props => [name, code];
+}
+
 class PayoutMethodEntity extends Equatable {
   final String type;
   final String label;
   final List<PayoutOperatorEntity> operators;
+  final List<PayoutBankEntity> banks;
+  final String? numberPattern;
+  final String? numberFormat;
+  final bool bankFreeText;
 
   const PayoutMethodEntity({
     required this.type,
-    required this.label,
+    this.label = '',
     this.operators = const [],
+    this.banks = const [],
+    this.numberPattern,
+    this.numberFormat,
+    this.bankFreeText = true,
   });
 
   @override
-  List<Object?> get props => [type, label, operators];
+  List<Object?> get props =>
+      [type, label, operators, banks, numberPattern, numberFormat, bankFreeText];
 }
 
 class PayoutMethodsResultEntity extends Equatable {
@@ -36,12 +55,18 @@ class PayoutMethodsResultEntity extends Equatable {
     this.methods = const [],
   });
 
-  List<PayoutOperatorEntity> get mobileMoneyOperators {
-    return methods
-        .where((m) => m.type == 'mobile_money')
-        .expand((m) => m.operators)
-        .toList();
-  }
+  PayoutMethodEntity? get mobileMoneyMethod =>
+      methods.where((m) => m.type == 'mobile_money').firstOrNull;
+
+  PayoutMethodEntity? get bankMethod =>
+      methods.where((m) => m.type == 'bank').firstOrNull;
+
+  List<PayoutOperatorEntity> get mobileMoneyOperators =>
+      mobileMoneyMethod?.operators ?? const [];
+
+  List<PayoutBankEntity> get banks => bankMethod?.banks ?? const [];
+
+  bool get hasMobileMoney => mobileMoneyMethod != null;
 
   @override
   List<Object?> get props => [countryCode, pspFallback, methods];

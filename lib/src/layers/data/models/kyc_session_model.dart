@@ -17,11 +17,20 @@ class KycSessionModel extends KycSessionEntity {
     final verificationUrl =
         (session['url'] ?? json['verification_url']) as String? ?? '';
     final rawStatus = (kyc['status'] ?? session['didit_status']) as String?;
-    final normalizedStatus = rawStatus?.toLowerCase();
-    final status = normalizedStatus == null ||
-            normalizedStatus == 'none' ||
-            normalizedStatus == 'not started'
-        ? 'pending'
+    final normalizedStatus = rawStatus?.toLowerCase().trim();
+    const pendingStatuses = {
+      'pending',
+      'in progress',
+      'in_progress',
+      'in review',
+      'in_review',
+      'not started',
+      'not_started',
+      'none',
+      'created',
+    };
+    final status = (normalizedStatus == null || pendingStatuses.contains(normalizedStatus))
+        ? 'PENDING'
         : rawStatus;
 
     return KycSessionModel(

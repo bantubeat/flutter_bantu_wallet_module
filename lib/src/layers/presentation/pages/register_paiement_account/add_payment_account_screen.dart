@@ -14,11 +14,15 @@ const _divider = Color(0xFFE5E7EB);
 /// obligatoire pour continuer : le modal n'est ni fermable par l'extérieur
 /// ni par glissement, et renvoie le type sélectionné via [show].
 class AddPaymentAccountScreen extends StatelessWidget {
-  const AddPaymentAccountScreen({super.key});
+  final bool mobileMoneyAvailable;
+  const AddPaymentAccountScreen({super.key, this.mobileMoneyAvailable = true});
 
   /// Ouvre le modal et renvoie le type choisi, ou `null` si l'utilisateur a
   /// renoncé (retour système).
-  static Future<EAccountType?> show(BuildContext context) {
+  static Future<EAccountType?> show(
+    BuildContext context, {
+    bool mobileMoneyAvailable = true,
+  }) {
     return showModalBottomSheet<EAccountType>(
       context: context,
       isDismissible: false,
@@ -28,7 +32,8 @@ class AddPaymentAccountScreen extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => const AddPaymentAccountScreen(),
+      builder: (_) =>
+          AddPaymentAccountScreen(mobileMoneyAvailable: mobileMoneyAvailable),
     );
   }
 
@@ -62,7 +67,9 @@ class AddPaymentAccountScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              LocaleKeys.wallet_module_payment_account_description.tr(),
+              mobileMoneyAvailable
+                  ? LocaleKeys.wallet_module_payment_account_description.tr()
+                  : "Aucun opérateur mobile money n'est disponible dans votre pays. Choisissez le règlement bancaire.",
               style: const TextStyle(
                 fontSize: 14,
                 height: 1.5,
@@ -70,16 +77,18 @@ class AddPaymentAccountScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 28),
-            _AccountTypeTile(
-              icon: Icons.phone_android,
-              title:
-                  LocaleKeys.wallet_module_payment_account_mobile_payment.tr(),
-              subtitle: LocaleKeys
-                  .wallet_module_payment_account_mobile_payment_way
-                  .tr(),
-              onTap: () => Navigator.of(context).pop(EAccountType.mobile),
-            ),
-            const Divider(height: 32, color: _divider),
+            if (mobileMoneyAvailable) ...[
+              _AccountTypeTile(
+                icon: Icons.phone_android,
+                title: LocaleKeys.wallet_module_payment_account_mobile_payment
+                    .tr(),
+                subtitle: LocaleKeys
+                    .wallet_module_payment_account_mobile_payment_way
+                    .tr(),
+                onTap: () => Navigator.of(context).pop(EAccountType.mobile),
+              ),
+              const Divider(height: 32, color: _divider),
+            ],
             _AccountTypeTile(
               icon: Icons.account_balance,
               title: LocaleKeys.wallet_module_payment_account_bank_account.tr(),
